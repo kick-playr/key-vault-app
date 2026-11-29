@@ -41,9 +41,31 @@ test('restores the familiar sidebar, tables and collapsed application/tenant det
  await waitFor(()=>assert.ok(screen.getByRole('button',{name:'Expand tenant fcrww'})));
  assert.equal(screen.queryByLabelText('Search key'),null);
  fireEvent.click(screen.getByRole('button',{name:'Expand tenant fcrww'}));
- await waitFor(()=>assert.ok(screen.getByLabelText('Consuming application')));
+ await waitFor(()=>assert.ok(screen.getByRole('button', {name:'Tenant', pressed:true})));
  assert.equal(screen.getByRole('button',{name:'Collapse tenant fcrww'}).getAttribute('aria-expanded'),'true');
  fireEvent.click(screen.getByRole('button',{name:'Collapse tenant fcrww'}));
  assert.equal(screen.queryByLabelText('Search key'),null);
+ const scope = screen.getByRole('group', {name: 'Scope'});
+ assert.ok(container.querySelector('.topbar')?.contains(scope));
+ assert.equal(container.querySelector('main .vault-scope-panel'), null);
+ for (const name of ['Applications', 'Keys', 'Secrets', 'Runtime configuration']) {
+  fireEvent.click(screen.getByRole('button', {name}));
+  assert.ok(screen.getByRole('button', {name: 'Tenant', pressed: true}));
+  assert.ok(screen.getByRole('button', {name: 'Club', pressed: true}));
+  assert.ok(screen.getByRole('button', {name: 'API', pressed: true}));
+  assert.ok(container.querySelector('.topbar')?.textContent?.includes('fcrww'));
+ }
+ fireEvent.click(screen.getByRole('button', {name: 'Application'}));
+ fireEvent.click(screen.getByRole('button', {name: 'Vault'}));
+ fireEvent.click(screen.getByRole('button', {name: 'APP'}));
+ for (const name of ['Keys', 'Secrets', 'Applications', 'Runtime configuration']) {
+  fireEvent.click(screen.getByRole('button', {name}));
+  assert.ok(screen.getByRole('button', {name: 'Application', pressed: true}));
+  assert.ok(screen.getByRole('button', {name: 'Vault', pressed: true}));
+  assert.ok(screen.getByRole('button', {name: 'APP', pressed: true}));
+ }
+ fireEvent.click(screen.getByRole('button', {name: 'Explorer'}));
+ fireEvent.click(screen.getByRole('button', {name: 'API'}));
+ await waitFor(() => assert.ok(container.querySelector('.topbar')?.textContent?.includes('explorer-api')));
  assert.ok(requests.length>0&&requests.every(path=>path.startsWith('/api/vault-v2/')));
 });

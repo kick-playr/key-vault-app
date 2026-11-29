@@ -1525,3 +1525,76 @@ main {
 .static-vault-shell .applications-catalog-table td:first-child { min-width: 210px; }
 .static-vault-shell .applications-catalog-table td:first-child label { white-space: nowrap; }
 .static-vault-shell .applications-catalog-table input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; padding: 0; flex-shrink: 0; accent-color: #196580; }
+
+.static-vault-shell .topbar .vault-scope-panel { margin: 0; gap: 10px; }
+.static-vault-shell .topbar .vault-scope-panel .field { min-width: 130px; font-size: 12px; }
+.static-vault-shell .topbar .vault-scope-panel select,
+.static-vault-shell .topbar .vault-scope-panel input { min-height: 34px; padding: 5px 8px; font-size: 14px; }
+
+.static-vault-shell .vault-button-group {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.static-vault-shell .vault-button-group button {
+  border: 0;
+  border-radius: 0;
+  background: white;
+  color: var(--muted);
+  padding: 7px 11px;
+  font-size: 14px;
+}
+.static-vault-shell .vault-button-group button + button { border-left: 1px solid var(--line); }
+.static-vault-shell .vault-button-group button[aria-pressed="true"] {
+  background: #196580;
+  color: white;
+}
+
+/* Use the same category colors in navigation and the active content section. */
+[data-vault-section="applications"], [data-vault-menu="applications"] {
+  --vault-category-bg: #dbeafe;
+  --vault-category-ink: #1e3a8a;
+  --vault-category-accent: #2563eb;
+}
+[data-vault-section="runtime"], [data-vault-menu="runtime"] {
+  --vault-category-bg: #ede9fe;
+  --vault-category-ink: #4c1d95;
+  --vault-category-accent: #7c3aed;
+}
+[data-vault-section="keys"], [data-vault-section="secrets"],
+[data-vault-menu="keys"], [data-vault-menu="secrets"] {
+  --vault-category-bg: #fef3c7;
+  --vault-category-ink: #78350f;
+  --vault-category-accent: #d97706;
+}
+.sidebar .nav-item[data-vault-menu] {
+  background: var(--vault-category-bg);
+  color: var(--vault-category-ink);
+  box-shadow: inset 3px 0 var(--vault-category-accent);
+}
+.sidebar .nav-item[data-vault-menu]:hover { filter: brightness(.95); }
+.sidebar .nav-item[data-vault-menu].active {
+  background: var(--vault-category-ink);
+  color: white;
+  box-shadow: inset 4px 0 var(--vault-category-accent);
+}
+[data-vault-section] main > .page-heading {
+  background: var(--vault-category-bg);
+  color: var(--vault-category-ink);
+  border-left: 4px solid var(--vault-category-accent);
+  border-radius: 6px;
+  padding: 12px 16px;
+}
+[data-vault-section] main > .panel {
+  border-top: 3px solid var(--vault-category-accent);
+}
+
+.static-vault-shell .topbar .vault-scope-panel { align-items: start; gap: 20px; }
+.static-vault-shell .vault-context-control { display: flex; flex-direction: column; gap: 6px; }
+.static-vault-shell .vault-control-label { font-size: 12px; font-weight: 600; color: var(--ink); }
+.static-vault-shell .vault-control-hint { font-size: 12px; color: var(--muted); }
+.static-vault-shell .vault-application-choice { display: flex; flex-wrap: wrap; gap: 8px; }
+.static-vault-shell .topbar .vault-tenant-open { align-items: end; }
+.static-vault-shell .topbar .vault-tenant-open .field { gap: 6px; }
+.static-vault-shell .topbar .vault-tenant-open button { min-height: 34px; padding: 5px 10px; font-size: 14px; }

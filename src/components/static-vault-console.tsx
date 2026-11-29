@@ -285,12 +285,19 @@ export function StaticVaultConsole({ account }: { account?: React.ReactNode }) {
     [integrationName, setIntegrationName] = useState(""),
     [epoch, setEpoch] = useState(0);
   const application = ownerType === "application" ? ownerId : tenantApplication;
+  const applicationGroup = application.replace(/-(app|api)$/, "");
+  const applicationKind = application.endsWith("-api") ? "api" : "app";
+  function selectApplication(id: string) {
+    setTenantApplication(id);
+    if (ownerType === "application") setOwnerId(id);
+    setExpanded(false);
+  }
   const shownResources = resources.filter(resource => view === "keys" ? resource.kind === "encryption-key" : view === "secrets" ? resource.kind !== "encryption-key" : true);
   const applications = (model?.applications ?? []).filter((app: any) => `${applicationName(app)} ${app._id} ${app.description ?? ""}`.toLowerCase().includes(listSearch.trim().toLowerCase()));
   const tenants = (model?.tenants ?? []).filter((row: any) => `${row.displayName ?? row.name ?? ""} ${row._id}`.toLowerCase().includes(listSearch.trim().toLowerCase()));
   const listRows = view === "runtime" ? tenants : applications;
   const listPages = Math.max(1, Math.ceil(listRows.length / 20)), currentListPage = Math.min(listPage, listPages - 1);
-  function navigate(next: ConsoleView) { if (next === "applications" && ownerType === "tenant") { setOwnerType("application"); setOwnerId(tenantApplication); } setView(next); setExpanded(false); setCreate(false); setListSearch(""); setListPage(0); }
+  function navigate(next: ConsoleView) { setView(next); setExpanded(false); setCreate(false); setListSearch(""); setListPage(0); }
   const currentScope = useRef("");
   currentScope.current = ownerType + "/" + ownerId + "/" + application;
   const requestSequence = useRef(0);
@@ -362,7 +369,7 @@ export function StaticVaultConsole({ account }: { account?: React.ReactNode }) {
     }
   }
   return (
-    <div className="app-shell static-vault-shell">
+    <div className="app-shell static-vault-shell" data-vault-section={view}>
       <aside className="sidebar">
         <a className="brand" href="/" aria-label="Kick Playr Key Vault home">
           <span className="brand-mark"><KeyIcon /></span>
@@ -374,7 +381,7 @@ export function StaticVaultConsole({ account }: { account?: React.ReactNode }) {
             { id: "applications", label: "Applications", Icon: Square2StackIcon },
             { id: "keys", label: "Keys", Icon: KeyIcon },
             { id: "secrets", label: "Secrets", Icon: LockClosedIcon },
-          ] as const).map(({ id, label, Icon }) => <button key={id}
+          ] as const).map(({ id, label, Icon }) => <button key={id} data-vault-menu={id}
             className={"nav-item " + (view === id ? "active" : "")}
             aria-current={view === id ? "page" : undefined}
             onClick={() => navigate(id)}><Icon />{label}</button>)}
@@ -384,8 +391,65 @@ export function StaticVaultConsole({ account }: { account?: React.ReactNode }) {
       <div className="main-shell">
         <header className="topbar">
           <span className="breadcrumbs">Key Vault</span>
+          <section className="vault-scope-panel" aria-label="Vault scope">
+            <div className="vault-context-control">
+              <span className="vault-control-label">Resource owner</span>
+            <div className="vault-button-group" role="group" aria-label="Scope">
+              {(["application", "tenant"] as const).map(scope => (
+                <button key={scope} type="button" aria-pressed={ownerType === scope}
+                  onClick={() => {
+                    setOwnerType(scope);
+                    setOwnerId(scope === "application" ? application : tenant || "fcrww");
+                    setExpanded(false);
+                  }}>
+                  {scope === "application" ? "Application" : "Tenant"}
+                </button>
+              ))}
+            </div>
+            </div>
+            <div className="vault-context-control">
+              <span className="vault-control-label">{ownerType === "tenant" ? "Used by application" : "Owning application"}</span>
+              <div className="vault-application-choice">
+            <div className="vault-button-group" role="group" aria-label="Application family">
+              {(["club", "explorer", "vault"] as const).map(group => (
+                <button key={group} type="button" aria-pressed={applicationGroup === group}
+                  onClick={() => selectApplication(group + "-" + applicationKind)}>
+                  {group === "club" ? "Club" : group === "explorer" ? "Explorer" : "Vault"}
+                </button>
+              ))}
+            </div>
+            <div className="vault-button-group" role="group" aria-label="Application type">
+              {(["app", "api"] as const).map(kind => (
+                <button key={kind} type="button" aria-pressed={applicationKind === kind}
+                  onClick={() => selectApplication(applicationGroup + "-" + kind)}>
+                  {kind.toUpperCase()}
+                </button>
+              ))}
+            </div>
+              </div>
+              <span className="vault-control-hint">{application}</span>
+            </div>
+            {ownerType === "tenant" && (
+              <label className="field">Owning tenant
+                <select value={ownerId} onChange={event => {
+                  setTenant(event.target.value);
+                  setOwnerId(event.target.value);
+                  setExpanded(false);
+                }}>
+                  {!model?.tenants?.some((row: any) => row._id === ownerId) &&
+                    <option value={ownerId}>{ownerId}</option>}
+                  {(model?.tenants ?? []).map((row: any) => (
+                    <option key={row._id} value={row._id}>
+                      {row.displayName ?? row.name ?? row._id}
+                      {(row.displayName ?? row.name) ? " (" + row._id + ")" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </section>
           <div className="topbar-context" role="group" aria-label="Active vault context">
-            <span className="live-dot" /><span className="namespace-label"><strong>development</strong><span className="slash">/</span>{ownerId}</span>
+            <span className="live-dot" /><span className="namespace-label"><strong>development</strong><span className="slash">/</span>{ownerType === "tenant" ? "Tenant " + ownerId : application}</span>
           </div>
           {account && <div className="topbar-right">{account}</div>}
         </header>
@@ -393,13 +457,7 @@ export function StaticVaultConsole({ account }: { account?: React.ReactNode }) {
           <div className="page-heading"><h1>{view === "runtime" ? "Runtime configuration" : view === "applications" ? "Applications" : view === "keys" ? "Keys" : "Secrets"}</h1>
             <button className="button secondary" onClick={() => void reload()}>Refresh</button>
           </div>
-          <section className="panel vault-scope-panel" aria-label="Vault scope">
-            <label className="field">Scope<select value={ownerType} onChange={event => { setOwnerType(event.target.value); setOwnerId(event.target.value === "application" ? "vault-app" : tenant || "fcrww"); setExpanded(false); }}><option value="application">Application</option><option value="tenant">Tenant</option></select></label>
-            {ownerType === "application" ? <label className="field">Application<select value={ownerId} onChange={event => { setOwnerId(event.target.value); setExpanded(false); }}>
-              {!model?.applications?.some((app: any) => app._id === ownerId) && <option value={ownerId}>{ownerId}</option>}
-              {(model?.applications ?? []).map((app: any) => <option key={app._id} value={app._id}>{applicationName(app)}</option>)}
-            </select></label> : <form className="vault-tenant-open" onSubmit={event => { event.preventDefault(); if (tenant.trim()) { setOwnerId(tenant.trim()); setExpanded(false); } }}><label className="field">Tenant<input aria-label="Tenant slug" value={tenant} onChange={event => setTenant(event.target.value)} placeholder={ownerId} /></label><button className="button secondary" disabled={!tenant.trim()}>Open tenant</button></form>}
-          </section>
+
       {error && (
         <p role="alert" className="error-banner">
           {error}
@@ -550,7 +608,7 @@ export function StaticVaultConsole({ account }: { account?: React.ReactNode }) {
         {(expanded || view === "keys" || view === "secrets") && (
           <div className="application-detail vault-resource-details">
             <h3>{view === "keys" ? "Encryption keys" : view === "secrets" ? "Secrets & integrations" : ownerId + " · Secrets, keys & integrations"}</h3>
-            {ownerType === "tenant" && <label className="field vault-list-search">Consuming application<select value={tenantApplication} onChange={event => setTenantApplication(event.target.value)}>{(model?.applications ?? []).map((app: any) => <option value={app._id} key={app._id}>{applicationName(app)}</option>)}</select></label>}
+
             {!canWrite && (
               <p>
                 Metadata only. Tenant approval is required to view or edit

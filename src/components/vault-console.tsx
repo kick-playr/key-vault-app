@@ -268,7 +268,7 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
         )
       : [];
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-vault-section={applicationsOpen ? runtimeOpen ? "runtime" : "applications" : azureKind ?? section}>
       <aside className="sidebar">
         <a className="brand" href="/" aria-label="Kick Playr Key Vault home">
           <span className="brand-mark">
@@ -279,7 +279,7 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
           </span>
         </a>
         <nav aria-label="Vault sections">
-          <button
+          <button data-vault-menu="runtime"
             className={
               "nav-item " + (applicationsOpen && runtimeOpen ? "active" : "")
             }
@@ -297,7 +297,7 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
             <Square2StackIcon />
             Runtime configuration
           </button>
-          <button
+          <button data-vault-menu="applications"
             className={
               "nav-item " + (applicationsOpen && !runtimeOpen ? "active" : "")
             }
@@ -326,6 +326,7 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
           ).map(({ id, label, Icon }) => (
             <button
               key={id}
+              data-vault-menu={id.startsWith("keys") ? "keys" : "secrets"}
               className={
                 "nav-item " +
                 (!applicationsOpen && `${azureKind}-azure` === id
