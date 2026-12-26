@@ -1,5 +1,6 @@
 "use client";
 import React, { useEffect, useId, useState } from "react";
+import { useDocumentTitle } from "./use-document-title";
 
 export type WorkspaceTab = {
   id: string;
@@ -48,13 +49,9 @@ export function WorkspaceTabs({
     );
     window.dispatchEvent(new window.Event("hashchange"));
   }
-  useEffect(() => {
-    const base = document.title
-      .split(" · ")
-      .filter((part) => !tabs.some((tab) => tab.label === part))
-      .join(" · ");
-    document.title = `${tabs.find((tab) => tab.id === active)?.label ?? ""} · ${pageTitle ?? base}`;
-  }, [active, pageTitle]);
+  useDocumentTitle(
+    `${tabs.find((tab) => tab.id === active)?.label ?? ""} · ${pageTitle ?? label + " · Key Vault"}`,
+  );
   return (
     <div className="workspace-tabs">
       <div role="tablist" aria-label={label} className="workspace-tab-rail">

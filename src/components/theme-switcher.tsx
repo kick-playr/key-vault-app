@@ -32,6 +32,7 @@ export function ThemeSwitcher() {
           key={value}
           type="button"
           aria-pressed={theme === value}
+          title={label + " appearance"}
           onClick={() => {
             setTheme(value);
             document.documentElement.dataset.theme = value;

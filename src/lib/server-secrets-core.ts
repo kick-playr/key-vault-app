@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 export type SecretEnvironment = Readonly<Record<string, string | undefined>>;
 type Live = {
   start(): Promise<void>;
@@ -207,4 +208,45 @@ export function createConsoleSecretsSource(
       live?.close();
     },
   };
+}
+
+export function consoleSecretsBootstrapKey(
+  environment: Record<string, string | undefined>,
+): string {
+  // Vault publishes Clerk values into process.env. They are outputs, not a new
+  // bootstrap identity: hashing them closes the very source that installed them.
+  if (environment.VAULT_APPLICATION_ID) {
+    return createHash("sha256")
+      .update(
+        JSON.stringify([
+          "managed-vault-auth-v3",
+          environment.VAULT_URL,
+          environment.VAULT_APPLICATION_ID,
+          environment.VAULT_ENVIRONMENT,
+          environment.VAULT_GRANT,
+          environment.NODE_ENV,
+        ]),
+      )
+      .digest("hex");
+  }
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        "background-auth-v2",
+        environment.VAULT_URL,
+        environment.VAULT_APPLICATION_ID,
+        environment.VAULT_ENVIRONMENT,
+        environment.VAULT_GRANT,
+        environment.NODE_ENV,
+        environment.SECRETS_KEYS_STRATEGY,
+        environment.LOCAL_KEYVAULT_URL,
+        environment.LOCAL_KEYVAULT_ENVIRONMENT,
+        environment.LOCAL_KEYVAULT_APPLICATION_TOKEN,
+        environment.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+        environment.SECRETS_KEYS_STRATEGY === "LOCAL_KEYVAULT"
+          ? undefined
+          : environment.CLERK_SECRET_KEY,
+      ]),
+    )
+    .digest("hex");
 }

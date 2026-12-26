@@ -57,6 +57,9 @@ export function VaultConsole({
   const route = navigation.route;
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
+    setMenuOpen(false);
+  }, [navigation.path]);
+  useEffect(() => {
     setApplicationsOpen(
       route.section === "runtime" || route.section === "applications",
     );

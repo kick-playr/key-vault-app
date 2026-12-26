@@ -68,3 +68,11 @@ Check all changed pages/tabs, direct-load URLs, Back/Forward, modified clicks, r
 - Tasks: `/console/applications/new`, `/console/secrets/new`, `/console/secrets/new/integration`; legacy exact-version editors also preserve their version parameter.
 - Hashes identify local tabs, such as `#links`, `#grants`, `#rotation`, `#components` and `#bootstrap`. Context query parameters are routing metadata only.
 - Architecture is a neutral, keyboard-accessible graph with an equivalent component/settings table. Keep it aligned with API `docs/ARCHITECTURE.md`; identify its source verification date. Link to real application/tenant settings, and describe operator-owned root settings honestly instead of inventing an editable Vault API application. The graph is documentation, not live health monitoring.
+
+## Browser-audit refinements
+
+- Home and same-page links must update both the URL and selected tab; changing only a hash must retain the current draft. Late streamed metadata must not replace a readable record/task title with an ID or `new`.
+- Operational lists are scoped to the visible owner/application and paginated where needed. A destructive control must not offer an action against a different scope or without the required permission.
+- Keep repeated row actions reachable inside a horizontally scrolling list. Use neutral theme-aware scrollbars and a separate heading/action row on narrow screens.
+- Integration fields use readable labels and the available form width. Explain Save prerequisites without disabling unrelated fields. Preserve enum/boolean types and distinguish empty numeric fields from zero.
+- Key creation pages must use the correct resource kind and valid format defaults; operator-owned application key provisioning is guidance rather than an unusable editor.

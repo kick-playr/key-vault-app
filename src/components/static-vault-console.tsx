@@ -24,6 +24,7 @@ import { consoleHref, type ConsoleRoute } from "../lib/console-route";
 import { loadResourceCatalogue } from "../lib/static-resource-catalogue";
 import { IntegrationEditor } from "./integration-editor";
 import { TenantConsentPanel } from "./tenant-consent-panel";
+import { useDocumentTitle } from "./use-document-title";
 import { KeyRotationPanel } from "./key-rotation-panel";
 type Resource = {
   _id: string;
@@ -354,6 +355,9 @@ export function StaticVaultConsole({
   const [epoch, setEpoch] = useState(0);
   const [refreshEpoch, setRefreshEpoch] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [navigation.path]);
   const requestSequence = useRef(0);
   const loadedScope = useRef("");
   const draftActive = useRef(false);
@@ -504,13 +508,17 @@ export function StaticVaultConsole({
       ? "Create application"
       : route.task === "integration"
         ? "Create integration"
-        : "Create resource"
+        : view === "keys"
+          ? "Create encryption key"
+          : "Create resource"
     : isOwner
       ? applicationName(owner ?? { _id: ownerId })
       : (selectedResource?.name ?? sectionLabel);
-  useEffect(() => {
-    document.title = `${title} · Key Vault`;
-  }, [title, navigation.path.split("#")[0]]);
+  useDocumentTitle(
+    view === "architecture" || isOwner || selectedResource
+      ? undefined
+      : `${title} · Key Vault`,
+  );
   function pageLink(
     patch: Partial<ConsoleRoute>,
     label: string,
@@ -707,7 +715,17 @@ export function StaticVaultConsole({
       content: (
         <KeyRotationPanel
           onDirty={(value) => markArea("instances", value)}
-          instances={model?.instances ?? []}
+          disabled={ownerType !== "application" || !access.canRotate || busy}
+          disabledReason={
+            ownerType === "tenant"
+              ? "Instance retirement is managed in the consuming application’s settings."
+              : !access.canRotate
+                ? "Retiring instances requires rotation administration permission."
+                : undefined
+          }
+          instances={(model?.instances ?? []).filter(
+            (instance: any) => instance.applicationId === application,
+          )}
           onRetire={async (id, confirmation, reason) => {
             await action(() =>
               call(
@@ -1061,13 +1079,20 @@ export function StaticVaultConsole({
                             undefined,
                             "primary-button",
                           )}
-                        {(view === "keys" || view === "secrets") &&
+                        {view === "keys" && ownerType === "application" ? (
+                          <p className="permission-note">
+                            Application encryption keys are provisioned by the
+                            deployment operator.
+                          </p>
+                        ) : (
+                          (view === "keys" || view === "secrets") &&
                           pageLink(
                             { record: "new", task: undefined },
                             "Create resource",
                             undefined,
                             "primary-button",
-                          )}
+                          )
+                        )}
                         {view === "secrets" &&
                           pageLink(
                             { record: "new", task: "integration" },
@@ -1101,7 +1126,7 @@ export function StaticVaultConsole({
                         aria-label={sectionLabel + " list"}
                         tabIndex={0}
                       >
-                        <table className="applications-catalog-table">
+                        <table className="applications-catalog-table workspace-action-table">
                           <thead>
                             <tr>
                               <th scope="col">
@@ -1338,7 +1363,7 @@ function ResourceList({
       aria-label="Resources"
       tabIndex={0}
     >
-      <table className="applications-catalog-table">
+      <table className="applications-catalog-table workspace-action-table">
         <thead>
           <tr>
             <th scope="col">Resource</th>
@@ -1528,6 +1553,13 @@ function CreateTask({
   const sequence = useRef(0);
   const schemaId =
     "builtin:" + kind + (["email", "pingen"].includes(kind) ? "@2" : "@1");
+  if (view === "keys" && ownerType === "application")
+    return (
+      <EmptyState title="Application key provisioning">
+        Application encryption keys are provisioned by the deployment operator.
+        Choose a tenant owner to create a tenant encryption key.
+      </EmptyState>
+    );
   if (integration)
     return (
       <div className="workspace-stack" onChangeCapture={() => onDirty(true)}>
@@ -1582,7 +1614,13 @@ function CreateTask({
           <IntegrationEditor
             key={kind}
             schema={schema}
-            disabled={disabled || !name.trim()}
+            disabled={disabled}
+            canSubmit={!!name.trim()}
+            submitHint={
+              !name.trim()
+                ? "Enter an integration name before saving."
+                : undefined
+            }
             onSave={async (value) => {
               await action(() =>
                 call("resources", "POST", {
@@ -1674,27 +1712,29 @@ function CreateTask({
               Resource kind
               <select
                 name="kind"
-                defaultValue={
-                  view === "keys" && ownerType === "tenant"
-                    ? "encryption-key"
-                    : "secret"
-                }
+                defaultValue={view === "keys" ? "encryption-key" : "secret"}
                 disabled={disabled}
               >
-                <option value="secret">Secret</option>
-                <option
-                  value="encryption-key"
-                  disabled={ownerType === "application"}
-                >
-                  256-bit encryption key
-                </option>
+                {view === "keys" ? (
+                  <option value="encryption-key">256-bit encryption key</option>
+                ) : (
+                  <option value="secret">Secret</option>
+                )}
               </select>
             </label>
             <label>
               Value format
-              <select name="format" disabled={disabled}>
-                <option value="text">Plain text</option>
-                <option value="base64">Base64</option>
+              <select
+                name="format"
+                disabled={disabled}
+                defaultValue={view === "keys" ? "hex64" : "text"}
+              >
+                {view !== "keys" && (
+                  <>
+                    <option value="text">Plain text</option>
+                    <option value="base64">Base64</option>
+                  </>
+                )}
                 <option value="hex64">64 hexadecimal characters</option>
               </select>
             </label>
@@ -1702,6 +1742,10 @@ function CreateTask({
               Value
               <input
                 name="value"
+                pattern={view === "keys" ? "[0-9a-fA-F]{64}" : undefined}
+                aria-describedby={
+                  view === "keys" ? "encryption-key-format" : undefined
+                }
                 type="password"
                 autoComplete="off"
                 required
@@ -1711,6 +1755,12 @@ function CreateTask({
           </>
         )}
       </div>
+      {view === "keys" && (
+        <p id="encryption-key-format">
+          Enter exactly 64 hexadecimal characters (32 bytes). Values remain
+          masked.
+        </p>
+      )}
       {ownerType === "application" && view !== "applications" && (
         <p>
           Application encryption keys and database credentials are provisioned

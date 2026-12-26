@@ -44,7 +44,11 @@ const rows = [
     revision: 1,
   },
 ];
-function setup(path = "/console/runtime", rejectWrite = false) {
+function setup(
+  path = "/console/runtime",
+  rejectWrite = false,
+  instances: any[] = [],
+) {
   window.history.replaceState(null, "", path);
   const calls: { path: string; method: string; body?: any }[] = [];
   let appName = "Club API",
@@ -92,7 +96,7 @@ function setup(path = "/console/runtime", rejectWrite = false) {
           { applicationId: "club-api", tenantId: "fcrww", enabled: true },
         ],
         grants: [],
-        instances: [],
+        instances,
       };
     if (path === "access")
       value = {
@@ -388,4 +392,173 @@ test("startup redirects to Architecture and home navigation opens Architecture",
   fireEvent.click(home);
   assert.ok(screen.getByRole("heading", { name: "Architecture", level: 1 }));
   assert.equal(window.location.pathname, "/console/architecture");
+});
+
+test("same-page graph links select the requested tab and home restores the default map", async () => {
+  setup("/console/architecture#map");
+  fireEvent.click(
+    screen.getByRole("link", { name: "Vault API: open settings" }),
+  );
+  assert.equal(window.location.hash, "#bootstrap");
+  assert.ok(
+    screen.getByRole("tab", { name: "Bootstrap & boundaries", selected: true }),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "Components & settings" }));
+  fireEvent.click(
+    screen.getByRole("link", { name: "Kick Playr Key Vault home" }),
+  );
+  assert.equal(window.location.pathname, "/console/architecture");
+  assert.equal(window.location.hash, "");
+  assert.ok(screen.getByRole("tab", { name: "System map", selected: true }));
+});
+test("streamed metadata cannot replace the visible record and tab title", async () => {
+  setup("/console/applications/club-api#links");
+  await screen.findByRole("tab", { name: "Resource mappings", selected: true });
+  await act(async () => {
+    document.title = "stale-id · Key Vault";
+  });
+  await waitFor(() =>
+    assert.equal(document.title, "Resource mappings · Club API · Key Vault"),
+  );
+});
+test("runtime instance actions show only the current application and respect rotation permission", async () => {
+  const { calls } = setup("/console/applications/club-api#instances", false, [
+    { _id: "club-process", applicationId: "club-api", retired: false },
+    { _id: "other-process", applicationId: "vault-app", retired: false },
+  ]);
+  assert.ok(await screen.findByText("club-process"));
+  assert.equal(screen.queryByText("other-process"), null);
+  assert.equal(
+    (
+      screen.getByRole("button", {
+        name: "Retire stopped instance",
+      }) as HTMLButtonElement
+    ).disabled,
+    true,
+  );
+  assert.ok(screen.getByText(/requires rotation administration permission/));
+  assert.ok(calls.every((call) => call.method === "GET"));
+});
+test("application keys explain operator provisioning and tenant keys start with a valid format", async () => {
+  const mounted = setup("/console/keys/new");
+  assert.ok(await screen.findByText("Application key provisioning"));
+  assert.equal(screen.queryByRole("button", { name: "Create resource" }), null);
+  mounted.unmount();
+  const { calls } = setup(
+    "/console/keys/new?ownerType=tenant&ownerId=fcrww&application=club-api",
+  );
+  const purpose = await screen.findByLabelText("Resource purpose");
+  assert.equal(
+    (
+      screen.getByRole("combobox", {
+        name: "Resource kind",
+      }) as HTMLSelectElement
+    ).value,
+    "encryption-key",
+  );
+  assert.equal(
+    (
+      screen.getByRole("combobox", {
+        name: "Value format",
+      }) as HTMLSelectElement
+    ).value,
+    "hex64",
+  );
+  fireEvent.change(purpose, { target: { value: "Synthetic fixture key" } });
+  fireEvent.change(screen.getByLabelText("Value"), {
+    target: { value: "a".repeat(64) },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create resource" }));
+  await waitFor(() => assert.ok(calls.some((call) => call.method === "POST")));
+  const saved = calls.find((call) => call.method === "POST")!;
+  assert.equal(saved.body.kind, "encryption-key");
+  assert.equal(saved.body.valueFormat, "hex64");
+});
+test("instance pagination and filtering keep the list compact without retiring anything", async () => {
+  const { KeyRotationPanel } =
+    await import("../src/components/key-rotation-panel");
+  let retired = false;
+  render(
+    <KeyRotationPanel
+      instances={Array.from({ length: 23 }, (_, index) => ({
+        _id: `process-${index}`,
+        applicationId: "club-api",
+        retired: false,
+      }))}
+      onRetire={async () => {
+        retired = true;
+      }}
+    />,
+  );
+  assert.equal(
+    screen.getAllByRole("button", { name: "Retire stopped instance" }).length,
+    10,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Next instances" }));
+  assert.ok(screen.getByText("process-10"));
+  assert.equal(screen.queryByText("process-0"), null);
+  fireEvent.change(screen.getByLabelText("Search instances"), {
+    target: { value: "process-22" },
+  });
+  assert.equal(
+    screen.getAllByRole("button", { name: "Retire stopped instance" }).length,
+    1,
+  );
+  assert.ok(screen.getByText("process-22"));
+  assert.equal(retired, false);
+});
+test("integration fields remain editable before naming and submit schema value types correctly", async () => {
+  const { IntegrationEditor } =
+    await import("../src/components/integration-editor");
+  const schema = {
+    properties: {
+      protocol: { type: "string", enum: ["smtp", "imap"] },
+      tls: { type: "boolean" },
+      port: { type: "integer" },
+    },
+    required: ["protocol", "tls"],
+  };
+  let saved: Record<string, unknown> | undefined;
+  const mounted = render(
+    <IntegrationEditor
+      schema={schema}
+      canSubmit={false}
+      submitHint="Enter an integration name before saving."
+      onSave={async (value) => {
+        saved = value;
+      }}
+    />,
+  );
+  const protocol = screen.getByRole("combobox", {
+    name: /Protocol/,
+  }) as HTMLSelectElement;
+  assert.equal(protocol.disabled, false);
+  assert.equal(
+    (
+      screen.getByRole("button", {
+        name: "Save integration",
+      }) as HTMLButtonElement
+    ).disabled,
+    true,
+  );
+  fireEvent.change(protocol, { target: { value: "smtp" } });
+  fireEvent.change(screen.getByRole("combobox", { name: /TLS/ }), {
+    target: { value: "false" },
+  });
+  fireEvent.change(screen.getByLabelText("Port"), { target: { value: "0" } });
+  fireEvent.change(screen.getByLabelText("Port"), { target: { value: "" } });
+  mounted.rerender(
+    <IntegrationEditor
+      schema={schema}
+      onSave={async (value) => {
+        saved = value;
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save integration" }));
+  await waitFor(() => assert.ok(saved));
+  assert.ok(saved);
+  assert.equal(saved.protocol, "smtp");
+  assert.equal(saved.tls, false);
+  assert.equal(saved.port, undefined);
 });

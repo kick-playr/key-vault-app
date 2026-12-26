@@ -2674,3 +2674,100 @@ pre {
   color: var(--ink);
   border-color: var(--line);
 }
+
+/* Browser audit follow-up: keep actions reachable and task forms aligned. */
+.applications-layout form.workspace-stack,
+.applications-layout form.integration-editor {
+  max-width: none;
+  margin-top: 0;
+}
+.integration-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.integration-fields > label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.integration-fields input,
+.integration-fields select {
+  width: 100%;
+  min-width: 0;
+}
+.workspace-stack > h2,
+.workspace-stack > h3 {
+  margin: 0;
+}
+.workspace-action-table th:last-child,
+.workspace-action-table td:last-child {
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+  z-index: 1;
+  box-shadow: -1px 0 var(--line);
+}
+.workspace-action-table thead th:last-child {
+  background: var(--soft);
+}
+.workspace-action-table tbody tr:nth-child(even) td:last-child {
+  background: var(--canvas);
+}
+.workspace-table-scroll .architecture-components-table {
+  min-width: 0;
+  table-layout: fixed;
+}
+.workspace-table-scroll .architecture-components-table th:first-child {
+  width: 30%;
+  min-width: 0;
+}
+.workspace-table-scroll .architecture-components-table th:last-child {
+  width: 78px;
+}
+.architecture-components-table th,
+.architecture-components-table td {
+  overflow-wrap: anywhere;
+}
+.architecture-components-table td:last-child a {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 9px;
+}
+.workspace-resource-row > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.workspace-actions .permission-note {
+  font-size: 13px;
+  max-width: 420px;
+}
+@media (max-width: 1100px) {
+  .integration-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .integration-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace-table-scroll .architecture-components-table th:first-child {
+    width: 34%;
+  }
+}
+.workspace-tab-rail {
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) var(--soft);
+}
+@media (max-width: 700px) {
+  .page-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .page-heading > .workspace-actions {
+    justify-content: flex-start;
+  }
+  .page-heading > .workspace-actions a {
+    flex: 1;
+  }
+}

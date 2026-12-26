@@ -40,7 +40,17 @@ export async function generateMetadata({
     keys: "Keys",
     secrets: "Secrets",
   };
+  const task =
+    path[1] === "new"
+      ? path[0] === "applications"
+        ? "Create application"
+        : path[2] === "integration"
+          ? "Create integration"
+          : path[0] === "keys"
+            ? "Create encryption key"
+            : "Create resource"
+      : undefined;
   return {
-    title: `${path[1] ?? sections[path[0] ?? "runtime"] ?? "Key Vault"} · Key Vault`,
+    title: `${task ?? path[1] ?? sections[path[0] ?? "architecture"] ?? "Key Vault"} · Key Vault`,
   };
 }

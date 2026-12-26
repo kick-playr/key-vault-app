@@ -73,7 +73,11 @@ export function useConsoleNavigation(initialPath = "/console/runtime") {
     };
   }, []);
   function commit(href: string) {
-    dirty.current = false;
+    const target = new URL(href, window.location.href);
+    const samePage =
+      target.pathname + target.search ===
+      window.location.pathname + window.location.search;
+    if (!samePage) dirty.current = false;
     index.current++;
     window.history.pushState(
       { ...window.history.state, vaultIndex: index.current },
@@ -83,10 +87,15 @@ export function useConsoleNavigation(initialPath = "/console/runtime") {
     accepted.current = href;
     setPath(href);
     setDraftRevision((n) => n + 1);
+    window.dispatchEvent(new window.Event("hashchange"));
     return true;
   }
   function navigate(href: string) {
-    if (dirty.current) {
+    const target = new URL(href, window.location.href);
+    const samePage =
+      target.pathname + target.search ===
+      window.location.pathname + window.location.search;
+    if (dirty.current && !samePage) {
       setPending(href);
       return false;
     }

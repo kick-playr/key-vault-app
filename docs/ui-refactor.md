@@ -51,3 +51,7 @@ Local implementation, 26 December 2026. Existing user-managed services were used
 The legacy runtime Review & save tab publishes the shared assignment draft; Applications/Tenants retain it and do not offer misleading independent publication. Read-only inheritance previews in standalone legacy components may retain a small disclosure, while the routed console links to the application settings page. Integration creation is a dedicated task page, not a nested record accordion. Public sign-in/setup screens keep their single task rather than a full administrative breadcrumb hierarchy.
 
 Final status: all implementation checklist items complete. Source, browser and test evidence above describe the actual local verification scope.
+
+## Full browser follow-up
+
+See [the browser audit](uiux-browser-audit.md) for the 26 December 2026 page/theme/mobile matrix, remaining configuration-dependent coverage limits, fixes and regression results.

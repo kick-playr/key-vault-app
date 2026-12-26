@@ -4,6 +4,8 @@ export function IntegrationEditor({
   schema,
   onSave,
   disabled = false,
+  canSubmit = true,
+  submitHint,
 }: {
   schema: {
     properties?: Record<
@@ -14,14 +16,18 @@ export function IntegrationEditor({
   };
   onSave: (value: Record<string, unknown>) => Promise<void>;
   disabled?: boolean;
+  canSubmit?: boolean;
+  submitHint?: string;
 }) {
   const [values, setValues] = useState<Record<string, unknown>>({}),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
     <form
+      className="integration-editor workspace-stack"
       onSubmit={async (event) => {
         event.preventDefault();
+        if (disabled || !canSubmit || busy) return;
         setBusy(true);
         setError("");
         try {
@@ -36,28 +42,32 @@ export function IntegrationEditor({
         }
       }}
     >
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))",
-          gap: 12,
-        }}
-      >
+      <div className="integration-fields">
         {Object.entries(schema.properties ?? {}).map(([name, field]) => (
           <label key={name}>
-            {name}
+            {name
+              .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+              .replace(/\b(api|id|url|uri|tls|smtp|imap)\b/gi, (word) =>
+                word.toUpperCase(),
+              )
+              .replace(/^./, (letter) => letter.toUpperCase())}
             {schema.required?.includes(name) ? " *" : ""}
-            {field.enum ? (
+            {field.enum || field.type === "boolean" ? (
               <select
                 required={schema.required?.includes(name)}
                 disabled={disabled || busy}
                 value={String(values[name] ?? "")}
                 onChange={(e) =>
-                  setValues({ ...values, [name]: e.target.value })
+                  setValues({
+                    ...values,
+                    [name]: (field.enum ?? [true, false]).find(
+                      (value) => String(value) === e.target.value,
+                    ),
+                  })
                 }
               >
                 <option value="">Choose…</option>
-                {field.enum.map((v) => (
+                {(field.enum ?? [true, false]).map((v) => (
                   <option key={String(v)}>{String(v)}</option>
                 ))}
               </select>
@@ -79,7 +89,9 @@ export function IntegrationEditor({
                     ...values,
                     [name]:
                       field.type === "integer" || field.type === "number"
-                        ? Number(e.target.value)
+                        ? e.target.value === ""
+                          ? undefined
+                          : Number(e.target.value)
                         : e.target.value,
                   })
                 }
@@ -89,13 +101,21 @@ export function IntegrationEditor({
         ))}
       </div>
       {error && <p role="alert">{error}</p>}
-      <button
-        className="primary-button"
-        disabled={disabled || busy}
-        type="submit"
-      >
-        {busy ? "Saving…" : "Save integration"}
-      </button>
+      {submitHint && (
+        <p className="muted" id="integration-submit-help">
+          {submitHint}
+        </p>
+      )}
+      <div className="workspace-actions">
+        <button
+          className="primary-button"
+          disabled={disabled || busy || !canSubmit}
+          aria-describedby={submitHint ? "integration-submit-help" : undefined}
+          type="submit"
+        >
+          {busy ? "Saving…" : "Save integration"}
+        </button>
+      </div>
     </form>
   );
 }

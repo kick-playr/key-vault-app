@@ -361,7 +361,7 @@ export function ArchitectureOverview() {
                 aria-label="Architecture components and settings"
                 tabIndex={0}
               >
-                <table className="applications-catalog-table">
+                <table className="applications-catalog-table architecture-components-table">
                   <thead>
                     <tr>
                       <th scope="col">Component</th>
@@ -379,9 +379,10 @@ export function ArchitectureOverview() {
                             className="secondary-button"
                             href={item.href}
                             aria-label={`Open ${item.label} settings`}
+                            title={`Open ${item.label} settings`}
                           >
                             <AdjustmentsHorizontalIcon aria-hidden="true" />
-                            <span>Settings</span>
+                            <span className="sr-only">Settings</span>
                           </a>
                         </td>
                       </tr>
