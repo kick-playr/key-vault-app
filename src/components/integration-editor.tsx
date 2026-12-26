@@ -49,6 +49,7 @@ export function IntegrationEditor({
             {schema.required?.includes(name) ? " *" : ""}
             {field.enum ? (
               <select
+                required={schema.required?.includes(name)}
                 disabled={disabled || busy}
                 value={String(values[name] ?? "")}
                 onChange={(e) =>
@@ -88,7 +89,11 @@ export function IntegrationEditor({
         ))}
       </div>
       {error && <p role="alert">{error}</p>}
-      <button disabled={disabled || busy} type="submit">
+      <button
+        className="primary-button"
+        disabled={disabled || busy}
+        type="submit"
+      >
         {busy ? "Saving…" : "Save integration"}
       </button>
     </form>

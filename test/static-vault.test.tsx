@@ -1,3 +1,4 @@
+import { JSDOM } from "jsdom";
 import test from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
@@ -54,7 +55,15 @@ test("workload-only details keep metadata visible and disable human value and mu
   assert.match(html, /Workload-only/);
   assert.match(html, /control-db/);
   assert.match(html, /Version: v1/);
-  assert.match(html, /<button disabled="">Reveal value<\/button>/);
-  assert.match(html, /<button disabled="">Revoke resource access<\/button>/);
-  assert.match(html, /<button disabled="">Delete unused resource<\/button>/);
+  const document = new JSDOM(html).window.document;
+  for (const label of [
+    "Reveal value",
+    "Revoke resource access",
+    "Delete unused resource",
+  ]) {
+    const button = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === label,
+    );
+    assert.ok(button?.disabled, label + " must stay disabled");
+  }
 });

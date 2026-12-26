@@ -23,6 +23,7 @@ const { parseConfiguration, exportConfiguration } =
 const originalFetch = globalThis.fetch;
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   globalThis.fetch = originalFetch;
 });
 const configuration = {
@@ -122,7 +123,9 @@ test("canonical bindings are read-only and Save sends reference-only selections"
     return Response.json({ revision: 1, configuration });
   };
   render(<RuntimeConfigurationPanel connection={connection} />);
-  fireEvent.click(await screen.findByRole("button", {name:"Expand Club API details"}));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Expand Club API details" }),
+  );
   await screen.findByText("MONGO_URI");
   assert.equal(screen.queryByLabelText("ENV mapping"), null);
   assert.equal(screen.queryByText("Add secret binding"), null);
@@ -165,8 +168,11 @@ test("legacy and schema2 imports stage canonical assignment previews and cancell
         : { revision: 1, configuration },
     );
   render(<RuntimeConfigurationPanel connection={connection} />);
-  fireEvent.click(await screen.findByRole("button", {name:"Expand Club API details"}));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Expand Club API details" }),
+  );
   await screen.findByText("MONGO_URI");
+  fireEvent.click(screen.getByRole("tab", { name: /Review & save/ }));
   fireEvent.change(screen.getByLabelText("Import configuration JSON"), {
     target: {
       value: JSON.stringify({
@@ -180,6 +186,7 @@ test("legacy and schema2 imports stage canonical assignment previews and cancell
   assert.ok(screen.getByText(/assignments only/));
   fireEvent.click(screen.getByText("Cancel import"));
   assert.equal(screen.queryByText("other"), null);
+  fireEvent.click(screen.getByRole("tab", { name: /Review & save/ }));
   fireEvent.change(screen.getByLabelText("Import configuration JSON"), {
     target: {
       value: JSON.stringify({
@@ -261,6 +268,7 @@ test("runtime access is explicitly confirmed separately from configuration Save"
   };
   render(<RuntimeConfigurationPanel connection={connection} />);
   await screen.findByText("fcrww");
+  fireEvent.click(screen.getByRole("tab", { name: /Tenants/ }));
   fireEvent.click(screen.getByText("fcrww"));
   await screen.findByText("Runtime access not allowed");
   assert.equal(writes.length, 0);
@@ -317,6 +325,7 @@ test("missing identity and denied access inspection remain honest", async () => 
         });
   render(<RuntimeConfigurationPanel connection={connection} />);
   await screen.findByText("fcrww");
+  fireEvent.click(screen.getByRole("tab", { name: /Tenants/ }));
   fireEvent.click(screen.getByText("fcrww"));
   await screen.findByText(/One-time runtime identity setup required/);
   assert.equal(
@@ -349,6 +358,7 @@ test("denied runtime access inspection does not imply allowed access", async () 
         });
   render(<RuntimeConfigurationPanel connection={connection} />);
   await screen.findByText("fcrww");
+  fireEvent.click(screen.getByRole("tab", { name: /Tenants/ }));
   fireEvent.click(screen.getByText("fcrww"));
   await screen.findByText(/Existing operator grants need/);
   assert.equal(screen.queryByText("Runtime access allowed"), null);
@@ -457,6 +467,7 @@ test("an unpublished revision zero seed never implies Ready from earlier reports
         });
   render(<RuntimeConfigurationPanel connection={connection} />);
   await screen.findByText(/Not published/);
+  fireEvent.click(screen.getByRole("tab", { name: /Tenants/ }));
   fireEvent.click(screen.getByText("fcrww"));
   await screen.findByText("Club API: Pending — configuration not published");
   assert.equal(
@@ -597,6 +608,7 @@ test("inherited tenant key roles and retained wrapping history have no editors",
     });
   render(<RuntimeConfigurationPanel connection={connection} />);
   await screen.findByText("fcrww");
+  fireEvent.click(screen.getByRole("tab", { name: /Tenants/ }));
   fireEvent.click(screen.getByText("fcrww"));
   assert.ok(screen.getByText("Wrapping · v1"));
   assert.ok(screen.getByText("Wrapping · v2"));
@@ -648,7 +660,9 @@ test("unchanged assignments can publish newly inherited canonical definitions", 
     });
   };
   render(<RuntimeConfigurationPanel connection={connection} />);
-  fireEvent.click(await screen.findByRole("button", {name:"Expand Club API details"}));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Expand Club API details" }),
+  );
   await screen.findByText("MONGO_URI");
   assert.equal(
     (screen.getByText("Save configuration") as HTMLButtonElement).disabled,
@@ -690,6 +704,7 @@ test("published bindings show adoption only after a fresh scoped report", async 
         });
   render(<RuntimeConfigurationPanel connection={connection} />);
   await screen.findByText("fcrww");
+  fireEvent.click(screen.getByRole("tab", { name: /Tenants/ }));
   fireEvent.click(screen.getByText("fcrww"));
   await screen.findByText("Club API: Bindings adopted (consumer reported)");
   assert.ok(screen.getByText(/reports Vault binding adoption only/));
@@ -698,65 +713,143 @@ test("published bindings show adoption only after a fresh scoped report", async 
 test("existing tenant loads from its own grant field without retyping its name", async () => {
   let loaded: any;
   globalThis.fetch = async (_url, options) => {
-    const body = {path:String(_url),headers:options?.headers as Record<string,string>};
+    const body = {
+      path: String(_url),
+      headers: options?.headers as Record<string, string>,
+    };
     if (body.path.endsWith("/tenants/fcrww")) {
       loaded = body;
-      return Response.json({tenant:"fcrww", secrets:[], keySets:[], generation:2});
+      return Response.json({
+        tenant: "fcrww",
+        secrets: [],
+        keySets: [],
+        generation: 2,
+      });
     }
-    return Response.json({revision:0, configuration:{...configuration,tenants:[{tenant:"fcrww",applications:["club-api"],secrets:[],keySets:[]}]}});
+    return Response.json({
+      revision: 0,
+      configuration: {
+        ...configuration,
+        tenants: [
+          {
+            tenant: "fcrww",
+            applications: ["club-api"],
+            secrets: [],
+            keySets: [],
+          },
+        ],
+      },
+    });
   };
   render(<RuntimeConfigurationPanel connection={connection} />);
-  fireEvent.click(await screen.findByRole("button",{name:"Expand fcrww"}));
-  const grant = await screen.findByLabelText("Grant for fcrww") as HTMLInputElement;
-  fireEvent.change(grant,{target:{value:"tenant-row-grant-aaaaaaaaaaaaaaaaaaaaaaaa"}});
-  fireEvent.click(screen.getByRole("button",{name:"Load"}));
-  await waitFor(()=>assert.ok(loaded));
-  assert.equal(loaded.headers["x-vault-tenant"],"fcrww");
-  assert.equal(loaded.headers["x-vault-token"],"tenant-row-grant-aaaaaaaaaaaaaaaaaaaaaaaa");
-  assert.equal(grant.value,"");
+  fireEvent.click(await screen.findByRole("tab", { name: /Tenants/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Open fcrww" }));
+  const grant = (await screen.findByLabelText(
+    "Grant for fcrww",
+  )) as HTMLInputElement;
+  fireEvent.change(grant, {
+    target: { value: "tenant-row-grant-aaaaaaaaaaaaaaaaaaaaaaaa" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Load" }));
+  await waitFor(() => assert.ok(loaded));
+  assert.equal(loaded.headers["x-vault-tenant"], "fcrww");
+  assert.equal(
+    loaded.headers["x-vault-token"],
+    "tenant-row-grant-aaaaaaaaaaaaaaaaaaaaaaaa",
+  );
+  assert.equal(grant.value, "");
   assert.ok(screen.getByLabelText("Club API consumes fcrww"));
 });
 test("runtime credential rows show readable names with technical purpose underneath", async () => {
-  const purpose="runtime-credential-aaaaaaaaaaaaaaaaaaaaaaaa";
-  globalThis.fetch=async()=>Response.json({revision:0,configuration:{...configuration,tenants:[{tenant:"fcrww",applications:["club-api"],secrets:[{purpose,mapping:"RUNTIME_CREDENTIAL_AAAAAAAAAAAAAAAAAAAAAAAA",version:"latest",displayName:"Bexio OAuth credentials"}],keySets:[]}]}});
-  render(<RuntimeConfigurationPanel connection={connection}/>);
+  const purpose = "runtime-credential-aaaaaaaaaaaaaaaaaaaaaaaa";
+  globalThis.fetch = async () =>
+    Response.json({
+      revision: 0,
+      configuration: {
+        ...configuration,
+        tenants: [
+          {
+            tenant: "fcrww",
+            applications: ["club-api"],
+            secrets: [
+              {
+                purpose,
+                mapping: "RUNTIME_CREDENTIAL_AAAAAAAAAAAAAAAAAAAAAAAA",
+                version: "latest",
+                displayName: "Bexio OAuth credentials",
+              },
+            ],
+            keySets: [],
+          },
+        ],
+      },
+    });
+  render(<RuntimeConfigurationPanel connection={connection} />);
   fireEvent.click(await screen.findByText("fcrww"));
-  const title=await screen.findByText("Bexio OAuth credentials");
-  assert.equal(title.closest("td")?.querySelector("small")?.textContent,purpose);
+  const title = await screen.findByText("Bexio OAuth credentials");
+  assert.equal(
+    title.closest("td")?.querySelector("small")?.textContent,
+    purpose,
+  );
 });
-test("tenant expand control starts collapsed and toggles grant and details together", async () => {
-  globalThis.fetch=async()=>Response.json({revision:0,configuration:{...configuration,tenants:[{tenant:"fcrww",applications:["club-api"],secrets:[],keySets:[]}]}});
-  render(<RuntimeConfigurationPanel connection={connection}/>);
-  const expand=await screen.findByRole("button",{name:"Expand fcrww"});
-  assert.equal(expand.getAttribute("aria-expanded"),"false");
-  assert.equal(screen.queryByLabelText("Grant for fcrww"),null);
-  assert.equal(screen.queryByRole("region",{name:"Bindings for fcrww"}),null);
+test("tenant detail action opens assignments without an expand/collapse workflow", async () => {
+  globalThis.fetch = async () =>
+    Response.json({
+      revision: 0,
+      configuration: {
+        ...configuration,
+        tenants: [
+          {
+            tenant: "fcrww",
+            applications: ["club-api"],
+            secrets: [],
+            keySets: [],
+          },
+        ],
+      },
+    });
+  render(<RuntimeConfigurationPanel connection={connection} />);
+  fireEvent.click(await screen.findByRole("tab", { name: /Tenants/ }));
+  assert.equal(
+    screen.queryByRole("region", { name: "Bindings for fcrww" }),
+    null,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open fcrww" }));
+  assert.ok(screen.getByRole("region", { name: "Bindings for fcrww" }));
+  assert.equal(screen.queryByRole("button", { name: /Collapse fcrww/ }), null);
+});
+test("application details start collapsed and expand independently of selection", async () => {
+  globalThis.fetch = async () => Response.json({ revision: 0, configuration });
+  render(<RuntimeConfigurationPanel connection={connection} />);
+  const expand = await screen.findByRole("button", {
+    name: "Expand Club API details",
+  });
+  assert.equal(expand.getAttribute("aria-expanded"), "false");
+  assert.equal(screen.queryByText("MONGO_URI"), null);
+  assert.equal(
+    (screen.getByLabelText("Include Club API") as HTMLInputElement).checked,
+    true,
+  );
   fireEvent.click(expand);
-  assert.ok(screen.getByLabelText("Grant for fcrww"));
-  assert.ok(screen.getByRole("region",{name:"Bindings for fcrww"}));
-  const collapse=screen.getByRole("button",{name:"Collapse fcrww"});
-  assert.equal(collapse.getAttribute("aria-expanded"),"true");
-  fireEvent.click(collapse);
-  assert.equal(screen.queryByLabelText("Grant for fcrww"),null);
-  assert.equal(screen.queryByRole("region",{name:"Bindings for fcrww"}),null);
+  assert.ok(screen.getByText("MONGO_URI"));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Collapse Club API details" }),
+  );
+  assert.equal(screen.queryByText("MONGO_URI"), null);
+  assert.equal(
+    (screen.getByLabelText("Include Club API") as HTMLInputElement).checked,
+    true,
+  );
 });
-test("application details start collapsed and expand independently of selection",async()=>{
- globalThis.fetch=async()=>Response.json({revision:0,configuration});
- render(<RuntimeConfigurationPanel connection={connection}/>);
- const expand=await screen.findByRole("button",{name:"Expand Club API details"});
- assert.equal(expand.getAttribute("aria-expanded"),"false");
- assert.equal(screen.queryByText("MONGO_URI"),null);
- assert.equal((screen.getByLabelText("Include Club API") as HTMLInputElement).checked,true);
- fireEvent.click(expand);
- assert.ok(screen.getByText("MONGO_URI"));
- fireEvent.click(screen.getByRole("button",{name:"Collapse Club API details"}));
- assert.equal(screen.queryByText("MONGO_URI"),null);
- assert.equal((screen.getByLabelText("Include Club API") as HTMLInputElement).checked,true);
-});
-test("configuration timeout shows a retry message instead of the raw browser error",async()=>{
- globalThis.fetch=async()=>{throw new DOMException('signal timed out','TimeoutError');};
- render(<RuntimeConfigurationPanel connection={connection}/>);
- const alert=await screen.findByRole('alert');
- assert.match(alert.textContent??'',/configuration request timed out.*retry/i);
- assert.equal(alert.textContent?.includes('signal timed out'),false);
+test("configuration timeout shows a retry message instead of the raw browser error", async () => {
+  globalThis.fetch = async () => {
+    throw new DOMException("signal timed out", "TimeoutError");
+  };
+  render(<RuntimeConfigurationPanel connection={connection} />);
+  const alert = await screen.findByRole("alert");
+  assert.match(
+    alert.textContent ?? "",
+    /configuration request timed out.*retry/i,
+  );
+  assert.equal(alert.textContent?.includes("signal timed out"), false);
 });

@@ -1,5 +1,6 @@
+import { consoleHref, type ConsoleRoute } from "../lib/console-route";
 import { VAULT_UI_REQUEST_TIMEOUT_MS } from "../lib/vault-request";
-import { secretValueFormatLabel } from '../lib/secret-value-format';
+import { secretValueFormatLabel } from "../lib/secret-value-format";
 import { SecretVersionValue } from "./secret-version-value";
 import { DiscardDialog } from "./discard-dialog";
 import React, { useEffect, useRef, useState } from "react";
@@ -15,6 +16,8 @@ import {
   type VaultRequest,
 } from "./azure-vault-form";
 interface Props {
+  route?: ConsoleRoute;
+  onNavigate?: (href: string) => boolean;
   kind: "keys" | "secrets";
   connection: { environment: string; tenant: string; token: string };
   onMutation: () => void;
@@ -42,6 +45,8 @@ function lifecycle(v: VaultVersion) {
 }
 export function AzureVaultPanel({
   kind,
+  route,
+  onNavigate,
   connection,
   onMutation,
   onDirty,
@@ -95,7 +100,10 @@ export function AzureVaultPanel({
         ...(init.body ? { "content-type": "application/json" } : {}),
       },
       cache: "no-store",
-      signal: AbortSignal.any([task.signal, AbortSignal.timeout(VAULT_UI_REQUEST_TIMEOUT_MS)]),
+      signal: AbortSignal.any([
+        task.signal,
+        AbortSignal.timeout(VAULT_UI_REQUEST_TIMEOUT_MS),
+      ]),
     });
     if (!current(task)) throw Error("Cancelled");
     if (!response.ok) {
@@ -133,8 +141,8 @@ export function AzureVaultPanel({
           : e instanceof Error && e.name === "TimeoutError"
             ? "The Vault request timed out. Please retry; the first request after startup can take longer."
             : e instanceof Error
-            ? e.message
-            : "Vault request failed.",
+              ? e.message
+              : "Vault request failed.",
       );
       queueMicrotask(() => alert.current?.focus());
     }
@@ -210,9 +218,14 @@ export function AzureVaultPanel({
       finish(task);
     }
   }
-  async function loadHistory(resource: string, edit = false) {
+  async function loadHistory(
+    resource: string,
+    edit = false,
+    requestedVersion?: string,
+    preserveNotice = false,
+  ) {
     const task = begin();
-    setNotice("");
+    if (!preserveNotice) setNotice("");
     try {
       if (!/^[A-Za-z0-9-]{1,127}$/.test(resource))
         throw Error("Name must contain 1–127 letters, digits or hyphens.");
@@ -220,8 +233,12 @@ export function AzureVaultPanel({
       const versions = parseVersions(data, kind, connection, resource);
       if (current(task)) {
         const exact = edit
-          ? versions.find((v) => v.version === selected?.version)
-          : versions.at(-1);
+          ? versions.find(
+              (v) => v.version === (requestedVersion ?? selected?.version),
+            )
+          : requestedVersion
+            ? versions.find((v) => v.version === requestedVersion)
+            : versions.at(-1);
         if (edit && !exact)
           throw Error("Selected version no longer exists. Refresh history.");
         setName(resource);
@@ -250,6 +267,16 @@ export function AzureVaultPanel({
     setBusy(false);
   }
   function showForm(nextMode: AzureMode) {
+    if (route && onNavigate) {
+      onNavigate(
+        consoleHref(route, {
+          record: nextMode.startsWith("create-") ? "new" : name,
+          task: nextMode,
+          version: selected?.version,
+        }),
+      );
+      return;
+    }
     leave(() => {
       cancelRead();
       markDirty(false);
@@ -314,6 +341,10 @@ export function AzureVaultPanel({
       } catch (e) {
         failed(task, e);
       }
+      if (route && onNavigate) {
+        savedNavigation.current = true;
+        onNavigate(openHref(resource));
+      }
       queueMicrotask(() => heading.current?.focus());
       return true;
     } catch (e) {
@@ -344,24 +375,78 @@ export function AzureVaultPanel({
     }, 300);
     return () => clearTimeout(timer);
   }, [search, mode]);
+  const savedNavigation = useRef(false);
+  const previousRouteRecord = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!route) return;
+    const previous = previousRouteRecord.current;
+    previousRouteRecord.current = route.record;
+    if (!route.record) {
+      if (previous) {
+        cancelRead();
+        void refreshList();
+      }
+      markDirty(false);
+      setMode(undefined);
+      setName("");
+      setHistory([]);
+      setSelected(undefined);
+      return;
+    }
+    cancelRead();
+    markDirty(false);
+    setSelected(undefined);
+    if (route.record === "new") {
+      setName("");
+      setHistory([]);
+      setSelected(undefined);
+      setMode(kind === "keys" ? "create-key" : "create-secret");
+      setFormEpoch((value) => value + 1);
+      return;
+    }
+    void loadHistory(
+      route.record,
+      route.task === "edit-metadata",
+      route.version,
+      savedNavigation.current,
+    ).then(() => {
+      savedNavigation.current = false;
+      if (route.task === "new-version") {
+        setMode("new-version");
+        setFormEpoch((value) => value + 1);
+      }
+    });
+  }, [route?.record, route?.task, route?.version, kind]);
+  const openHref = (resource?: string, task?: string, version?: string) =>
+    route ? consoleHref(route, { record: resource, task, version }) : "#";
   const resourceHeading = (
-<div className={name && !mode ? "azure-resource-heading" : "azure-resource-heading-hidden"}>
-        {name && !mode && (
-          <button
-            type="button"
-            className="azure-back-button"
-            aria-label="Back to list"
-            title="Back to list"
-            onClick={() => {
-              cancelRead();
-              setName("");
-              setHistory([]);
-              setSelected(undefined);
-            }}
-          >
-            <span aria-hidden="true">&lt;</span>
-          </button>
-        )}
+    <div
+      className={
+        name && !mode
+          ? "azure-resource-heading"
+          : "azure-resource-heading-hidden"
+      }
+    >
+      {name && !mode && (
+        <button
+          type="button"
+          className="azure-back-button"
+          aria-label="Back to list"
+          title="Back to list"
+          onClick={() => {
+            if (route && onNavigate) {
+              onNavigate(openHref());
+              return;
+            }
+            cancelRead();
+            setName("");
+            setHistory([]);
+            setSelected(undefined);
+          }}
+        >
+          <span aria-hidden="true">&lt;</span>
+        </button>
+      )}
       <h2
         ref={heading}
         tabIndex={-1}
@@ -379,7 +464,7 @@ export function AzureVaultPanel({
             name ||
             (kind === "keys" ? "Encryption keys" : "Secrets")}
       </h2>
-      </div>
+    </div>
   );
   return (
     <section
@@ -441,10 +526,12 @@ export function AzureVaultPanel({
             )
           }
           onCancel={() =>
-            leave(() => {
-              markDirty(false);
-              setMode(undefined);
-            })
+            route && onNavigate
+              ? onNavigate(openHref(name || undefined))
+              : leave(() => {
+                  markDirty(false);
+                  setMode(undefined);
+                })
           }
         />
       ) : (
@@ -524,7 +611,8 @@ export function AzureVaultPanel({
                 className="azure-open-form"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void loadHistory(nameInput);
+                  if (route && onNavigate) onNavigate(openHref(nameInput));
+                  else void loadHistory(nameInput);
                 }}
               >
                 <label className="field">
@@ -550,7 +638,8 @@ export function AzureVaultPanel({
           {history.length > 0 && (
             <div className="azure-history">
               <h3>CURRENT VERSION</h3>
-              {selected?.version !== history.at(-1)!.version && renderVersion(history.at(-1)!)}
+              {selected?.version !== history.at(-1)!.version &&
+                renderVersion(history.at(-1)!)}
               {history.length > 1 && (
                 <>
                   <h3>OLDER VERSIONS</h3>
@@ -580,7 +669,12 @@ export function AzureVaultPanel({
                     <dd>{date(selected.attributes.nbf)}</dd>
                     <dt>Expiration</dt>
                     <dd>{date(selected.attributes.exp)}</dd>
-                    {kind === "secrets" && <><dt>Value format</dt><dd>{secretValueFormatLabel(selected.valueFormat)}</dd></>}
+                    {kind === "secrets" && (
+                      <>
+                        <dt>Value format</dt>
+                        <dd>{secretValueFormatLabel(selected.valueFormat)}</dd>
+                      </>
+                    )}
                     {selected.contentType !== undefined && (
                       <>
                         <dt>Content type</dt>
@@ -601,7 +695,17 @@ export function AzureVaultPanel({
                   {kind === "secrets" && (
                     <button
                       disabled={busy}
-                      onClick={() => void loadHistory(name, true)}
+                      onClick={() =>
+                        route && onNavigate
+                          ? onNavigate(
+                              openHref(
+                                name,
+                                "edit-metadata",
+                                selected?.version,
+                              ),
+                            )
+                          : void loadHistory(name, true)
+                      }
                     >
                       Edit metadata
                     </button>
@@ -610,7 +714,8 @@ export function AzureVaultPanel({
               )}
             </div>
           )}
-          {!busy &&
+          {(!route || !route.record) &&
+            !busy &&
             !searchPending &&
             !rows.length &&
             !(search.length > 0 && search.length < 3) && (
@@ -620,7 +725,7 @@ export function AzureVaultPanel({
                   : "No resources loaded. Create one, refresh, or open by name if list permission is unavailable."}
               </p>
             )}
-          {!!rows.length && (
+          {!!rows.length && (!route || !route.record) && (
             <table className="azure-table">
               <caption className="sr-only">Latest resource metadata</caption>
               <thead>
@@ -640,9 +745,18 @@ export function AzureVaultPanel({
                 {rows.map((row) => (
                   <tr key={row.name}>
                     <td data-label="Name">
-                      <button onClick={() => void loadHistory(row.name)}>
+                      <a
+                        className="secondary-button"
+                        href={openHref(row.name)}
+                        onClick={(event) => {
+                          if (!route) {
+                            event.preventDefault();
+                            void loadHistory(row.name);
+                          }
+                        }}
+                      >
                         {row.purpose || row.name}
-                      </button>
+                      </a>
                       {row.purpose && row.purpose !== row.name && (
                         <small className="muted azure-resource-id">
                           {row.name}
@@ -717,7 +831,11 @@ export function AzureVaultPanel({
       <div className="azure-version-row" key={version.version}>
         <button
           aria-pressed={selected?.version === version.version}
-          onClick={() => setSelected(version)}
+          onClick={() =>
+            route && onNavigate
+              ? onNavigate(openHref(name, undefined, version.version))
+              : setSelected(version)
+          }
           aria-label={`Version ${version.version}`}
         >
           {version.version}

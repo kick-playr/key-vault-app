@@ -14,9 +14,8 @@ Object.assign(globalThis, {
   MutationObserver: dom.window.MutationObserver,
   IS_REACT_ACT_ENVIRONMENT: true,
 });
-const { render, screen, fireEvent, cleanup, waitFor, act } = await import(
-  "@testing-library/react"
-);
+const { render, screen, fireEvent, cleanup, within, waitFor, act } =
+  await import("@testing-library/react");
 const { VaultConsole } = await import("../src/components/vault-console");
 const originalFetch = globalThis.fetch;
 const id = "http://127.0.0.1:4000/namespaces/development/club-a/secrets/demo/";
@@ -69,27 +68,41 @@ async function connect() {
 async function secrets() {
   await connect();
   fireEvent.click(
-    screen.getByRole("button", { name: "Secrets" }),
+    within(
+      screen.getByRole("navigation", { name: "Vault sections" }),
+    ).getByRole("link", { name: "Secrets" }),
   );
   await screen.findByRole("button", { name: "Generate/Import" });
 }
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   globalThis.fetch = originalFetch;
   calls = [];
 });
 test("shows only the resource workspaces and opens history without reading values", async () => {
   setup();
   await secrets();
-  for (const name of [
-    "Keys",
-    "Secrets",
-  ])
-    assert.ok(screen.getByRole("button", { name }));
+  for (const name of ["Keys", "Secrets"])
+    assert.ok(
+      within(
+        screen.getByRole("navigation", { name: "Vault sections" }),
+      ).getByRole("link", { name }),
+    );
   assert.equal(screen.queryByRole("button", { name: "Advanced" }), null);
   assert.equal(screen.queryByRole("button", { name: /Azure-style/ }), null);
-  assert.equal(screen.getAllByRole("button", { name: "Keys" }).length, 1);
-  assert.equal(screen.getAllByRole("button", { name: "Secrets" }).length, 1);
+  assert.equal(
+    within(
+      screen.getByRole("navigation", { name: "Vault sections" }),
+    ).getAllByRole("link", { name: "Keys" }).length,
+    1,
+  );
+  assert.equal(
+    within(
+      screen.getByRole("navigation", { name: "Vault sections" }),
+    ).getAllByRole("link", { name: "Secrets" }).length,
+    1,
+  );
   fireEvent.click(screen.getByText("Open by name…").closest("summary")!);
   fireEvent.change(screen.getByLabelText("Open by name"), {
     target: { value: "demo" },
@@ -103,6 +116,7 @@ test("shows only the resource workspaces and opens history without reading value
     false,
   );
   fireEvent.click(screen.getByRole("button", { name: "Version v1" }));
+  await screen.findByRole("heading", { name: "v1" });
   assert.ok(await screen.findByRole("button", { name: "Edit metadata" }));
 });
 test("creates a secret with masked input, refreshes metadata and discards echoed value", async () => {
@@ -120,14 +134,16 @@ test("creates a secret with masked input, refreshes metadata and discards echoed
   fireEvent.change(screen.getByLabelText("Name"), {
     target: { value: "demo" },
   });
-  fireEvent.change(screen.getByLabelText("Secret value"), {
+  fireEvent.change(await screen.findByLabelText("Secret value"), {
     target: { value: "synthetic-secret" },
   });
   assert.equal(
-    screen.getByLabelText("Secret value").getAttribute("type"),
+    (await screen.findByLabelText("Secret value")).getAttribute("type"),
     "password",
   );
-  fireEvent.change(screen.getByLabelText("Value format"), {target:{value:"text"}});
+  fireEvent.change(screen.getByLabelText("Value format"), {
+    target: { value: "text" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Create secret" }));
   await screen.findByText(/Saved to vault/);
   assert.deepEqual(calls.find((c) => c.method === "PUT")?.body, {
@@ -166,10 +182,12 @@ test("metadata editing uses exact PATCH and no secret read; new value creates a 
     false,
   );
   fireEvent.click(screen.getByRole("button", { name: "New version" }));
-  fireEvent.change(screen.getByLabelText("Secret value"), {
+  fireEvent.change(await screen.findByLabelText("Secret value"), {
     target: { value: "new-synthetic" },
   });
-  fireEvent.change(screen.getByLabelText("Value format"), {target:{value:"text"}});
+  fireEvent.change(screen.getByLabelText("Value format"), {
+    target: { value: "text" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Create new version" }));
   await screen.findByText(/Saved to vault/);
   assert.equal(calls.filter((c) => c.method === "PUT").length, 1);
@@ -183,7 +201,11 @@ test("generates only supported RSA key options", async () => {
       : Response.json({ value: [] }),
   );
   await connect();
-  fireEvent.click(screen.getByRole("button", { name: "Keys" }));
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Vault sections" }),
+    ).getByRole("link", { name: "Keys" }),
+  );
   fireEvent.click(await screen.findByRole("button", { name: "Generate key" }));
   fireEvent.change(screen.getByLabelText("Name"), {
     target: { value: "demo" },
@@ -207,14 +229,22 @@ test("dirty forms can stay or discard before switching sections", async () => {
   fireEvent.change(screen.getByLabelText("Name"), {
     target: { value: "unsaved" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Keys" }));
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Vault sections" }),
+    ).getByRole("link", { name: "Keys" }),
+  );
   assert.ok(screen.getByRole("button", { name: "Stay" }));
   fireEvent.click(screen.getByRole("button", { name: "Stay" }));
   assert.equal(
     (screen.getByLabelText("Name") as HTMLInputElement).value,
     "unsaved",
   );
-  fireEvent.click(screen.getByRole("button", { name: "Keys" }));
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Vault sections" }),
+    ).getByRole("link", { name: "Keys" }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
   assert.ok(await screen.findByRole("button", { name: "Generate key" }));
 });
@@ -232,15 +262,17 @@ test("ambiguous write keeps form and never automatically retries", async () => {
   fireEvent.change(screen.getByLabelText("Name"), {
     target: { value: "demo" },
   });
-  fireEvent.change(screen.getByLabelText("Secret value"), {
+  fireEvent.change(await screen.findByLabelText("Secret value"), {
     target: { value: "test" },
   });
-  fireEvent.change(screen.getByLabelText("Value format"), {target:{value:"text"}});
+  fireEvent.change(screen.getByLabelText("Value format"), {
+    target: { value: "text" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Create secret" }));
   await screen.findByText(/outcome is unknown/);
   assert.equal(calls.filter((c) => c.method === "PUT").length, 1);
   assert.equal(
-    (screen.getByLabelText("Secret value") as HTMLInputElement).value,
+    ((await screen.findByLabelText("Secret value")) as HTMLInputElement).value,
     "test",
   );
 });
@@ -266,7 +298,9 @@ test("imports a file only on explicit submit and preserves BOM and newlines", as
   });
   await screen.findByText("File ready. Value remains masked.");
   assert.equal(calls.filter((c) => c.method === "PUT").length, 0);
-  fireEvent.change(screen.getByLabelText("Value format"), {target:{value:"text"}});
+  fireEvent.change(screen.getByLabelText("Value format"), {
+    target: { value: "text" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Create secret" }));
   await screen.findByText(/Saved to vault/);
   assert.equal(
@@ -353,7 +387,11 @@ test("unsaved dialog traps keyboard focus and Escape preserves input", async () 
   fireEvent.change(screen.getByLabelText("Name"), {
     target: { value: "dirty" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Keys" }));
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Vault sections" }),
+    ).getByRole("link", { name: "Keys" }),
+  );
   const stay = screen.getByRole("button", { name: "Stay" }),
     discard = screen.getByRole("button", { name: "Discard changes" });
   discard.focus();
@@ -380,10 +418,12 @@ test("a pending write disables fields and prevents duplicate submission", async 
   fireEvent.change(screen.getByLabelText("Name"), {
     target: { value: "demo" },
   });
-  fireEvent.change(screen.getByLabelText("Secret value"), {
+  fireEvent.change(await screen.findByLabelText("Secret value"), {
     target: { value: "original" },
   });
-  fireEvent.change(screen.getByLabelText("Value format"), {target:{value:"text"}});
+  fireEvent.change(screen.getByLabelText("Value format"), {
+    target: { value: "text" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Create secret" }));
   await waitFor(() => assert.ok(resolve));
   assert.equal(
@@ -415,7 +455,7 @@ test("opening a create form cancels pending history so late metadata cannot disc
   fireEvent.click(screen.getByRole("button", { name: "Open versions" }));
   await waitFor(() => assert.ok(resolve));
   fireEvent.click(screen.getByRole("button", { name: "Generate/Import" }));
-  fireEvent.change(screen.getByLabelText("Secret value"), {
+  fireEvent.change(await screen.findByLabelText("Secret value"), {
     target: { value: "keep-me" },
   });
   await act(async () => resolve(Response.json(versions)));
@@ -473,11 +513,13 @@ test("discarding through the current section resets its sensitive form too", asy
   setup();
   await secrets();
   fireEvent.click(screen.getByRole("button", { name: "Generate/Import" }));
-  fireEvent.change(screen.getByLabelText("Secret value"), {
+  fireEvent.change(await screen.findByLabelText("Secret value"), {
     target: { value: "discard-me" },
   });
   fireEvent.click(
-    screen.getByRole("button", { name: "Secrets" }),
+    within(
+      screen.getByRole("navigation", { name: "Vault sections" }),
+    ).getByRole("link", { name: "Secrets" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
   assert.equal(
@@ -487,7 +529,7 @@ test("discarding through the current section resets its sensitive form too", asy
   );
   fireEvent.click(screen.getByRole("button", { name: "Generate/Import" }));
   assert.equal(
-    (screen.getByLabelText("Secret value") as HTMLInputElement).value,
+    ((await screen.findByLabelText("Secret value")) as HTMLInputElement).value,
     "",
   );
 });
@@ -512,7 +554,7 @@ test("shows purpose as name while opening the physical resource and searching ei
         }),
   );
   await secrets();
-  const button = await screen.findByRole("button", {
+  const button = await screen.findByRole("link", {
     name: "Database password",
   });
   assert.ok(screen.getByText(physical));
@@ -556,11 +598,14 @@ test("selected secret version can be revealed and metadata editor starts hidden 
   fireEvent.click(screen.getByRole("button", { name: "Open versions" }));
   await screen.findByText("CURRENT VERSION");
   fireEvent.click(screen.getByRole("button", { name: "Version v1" }));
+  await screen.findByRole("heading", { name: "v1" });
   assert.equal(
     calls.some((c) => c.url.endsWith("/secrets/demo/v1")),
     false,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Show secret value" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Show secret value" }),
+  );
   await screen.findByRole("button", { name: "Hide secret value" });
   assert.equal(
     (
@@ -596,7 +641,7 @@ test("typing searches after three characters without clearing the existing rows 
   };
   setup(async () => Response.json({ value: [row] }));
   await secrets();
-  await screen.findByRole("button", { name: "Initial row" });
+  await screen.findByRole("link", { name: "Initial row" });
   assert.ok(screen.getByRole("columnheader", { name: "Versions" }));
   const count = calls.length;
   fireEvent.change(screen.getByLabelText("Search by name or purpose"), {
@@ -604,11 +649,11 @@ test("typing searches after three characters without clearing the existing rows 
   });
   await new Promise((resolve) => setTimeout(resolve, 350));
   assert.equal(calls.length, count);
-  assert.ok(screen.getByRole("button", { name: "Initial row" }));
+  assert.ok(screen.getByRole("link", { name: "Initial row" }));
   fireEvent.change(screen.getByLabelText("Search by name or purpose"), {
     target: { value: "clerk" },
   });
-  assert.ok(screen.getByRole("button", { name: "Initial row" }));
+  assert.ok(screen.getByRole("link", { name: "Initial row" }));
   await waitFor(() =>
     assert.ok(
       calls.some(
@@ -692,21 +737,63 @@ test("older API missing version count uses metadata history without reading secr
   );
 });
 
-test('secret create requires an explicit format and submits hex text unchanged',async()=>{
-  setup(async(url,init)=>init?.method==='PUT'?Response.json({id:id+'v3',attributes:{enabled:true},valueFormat:'hex64'}):Response.json(url.endsWith('/versions')?versions:{value:[]}));
-  await secrets();fireEvent.click(screen.getByRole('button',{name:'Generate/Import'}));
-  const format=screen.getByLabelText('Value format') as HTMLSelectElement;
-  assert.equal(format.value,'');assert.equal(format.required,true);
-  fireEvent.change(screen.getByLabelText('Name'),{target:{value:'demo'}});
-  const value='aB01'.repeat(16);fireEvent.change(screen.getByLabelText('Secret value'),{target:{value}});
-  fireEvent.change(format,{target:{value:'hex64'}});fireEvent.click(screen.getByRole('button',{name:'Create secret'}));
-  await screen.findByText(/Saved to vault/);assert.equal(calls.find(c=>c.method==='PUT')?.body?.valueFormat,'hex64');assert.equal(calls.find(c=>c.method==='PUT')?.body?.value,value);
+test("secret create requires an explicit format and submits hex text unchanged", async () => {
+  setup(async (url, init) =>
+    init?.method === "PUT"
+      ? Response.json({
+          id: id + "v3",
+          attributes: { enabled: true },
+          valueFormat: "hex64",
+        })
+      : Response.json(url.endsWith("/versions") ? versions : { value: [] }),
+  );
+  await secrets();
+  fireEvent.click(screen.getByRole("button", { name: "Generate/Import" }));
+  const format = screen.getByLabelText("Value format") as HTMLSelectElement;
+  assert.equal(format.value, "");
+  assert.equal(format.required, true);
+  fireEvent.change(screen.getByLabelText("Name"), {
+    target: { value: "demo" },
+  });
+  const value = "aB01".repeat(16);
+  fireEvent.change(screen.getByLabelText("Secret value"), {
+    target: { value },
+  });
+  fireEvent.change(format, { target: { value: "hex64" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create secret" }));
+  await screen.findByText(/Saved to vault/);
+  assert.equal(
+    calls.find((c) => c.method === "PUT")?.body?.valueFormat,
+    "hex64",
+  );
+  assert.equal(calls.find((c) => c.method === "PUT")?.body?.value, value);
 });
-test('signed-in inventory requests allow the cold authentication startup budget',async()=>{
- const original=AbortSignal.timeout;const budgets:number[]=[];
- AbortSignal.timeout=(milliseconds:number)=>{budgets.push(milliseconds);return original(60000);};
- try{setup();await secrets();await screen.findByRole('button',{name:'Refresh list'});assert.ok(budgets.length>=2);assert.ok(budgets.every(ms=>ms>=20000),'connection and list must include the authentication startup budget');}finally{AbortSignal.timeout=original;}
+test("signed-in inventory requests allow the cold authentication startup budget", async () => {
+  const original = AbortSignal.timeout;
+  const budgets: number[] = [];
+  AbortSignal.timeout = (milliseconds: number) => {
+    budgets.push(milliseconds);
+    return original(60000);
+  };
+  try {
+    setup();
+    await secrets();
+    await screen.findByRole("button", { name: "Refresh list" });
+    assert.ok(budgets.length >= 2);
+    assert.ok(
+      budgets.every((ms) => ms >= 20000),
+      "connection and list must include the authentication startup budget",
+    );
+  } finally {
+    AbortSignal.timeout = original;
+  }
 });
-test('inventory timeout gives a retry instruction instead of a raw signal error',async()=>{
- setup(async()=>{throw new DOMException('signal timed out','TimeoutError');});await secrets();const alert=await screen.findByRole('alert');assert.match(alert.textContent??'',/request timed out.*retry/i);assert.equal(alert.textContent?.includes('signal timed out'),false);
+test("inventory timeout gives a retry instruction instead of a raw signal error", async () => {
+  setup(async () => {
+    throw new DOMException("signal timed out", "TimeoutError");
+  });
+  await secrets();
+  const alert = await screen.findByRole("alert");
+  assert.match(alert.textContent ?? "", /request timed out.*retry/i);
+  assert.equal(alert.textContent?.includes("signal timed out"), false);
 });

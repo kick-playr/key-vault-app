@@ -1,71 +1,391 @@
-import {test,afterEach} from 'node:test';
-import assert from 'node:assert/strict';
-import React from 'react';
-import {JSDOM} from 'jsdom';
-const dom=new JSDOM('<!doctype html><html><body></body></html>',{url:'http://localhost:4001'});
-Object.assign(globalThis,{window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,HTMLInputElement:dom.window.HTMLInputElement,MutationObserver:dom.window.MutationObserver,IS_REACT_ACT_ENVIRONMENT:true});
-const {render,screen,fireEvent,cleanup,waitFor}=await import('@testing-library/react');
-const {StaticVaultConsole}=await import('../src/components/static-vault-console');
-const originalFetch=globalThis.fetch;
-afterEach(()=>{cleanup();globalThis.fetch=originalFetch;});
-test('restores the familiar sidebar, tables and collapsed application/tenant details using v2 only',async()=>{
- const requests:string[]=[];
- globalThis.fetch=(async(input:any)=>{const url=new URL(String(input),'http://localhost:4001');requests.push(url.pathname);const path=url.pathname.replace('/api/vault-v2/','');let value:any=[];
- if(path==='catalog')value={applications:[{_id:'vault-app',displayName:'Vault APP',description:'Authentication console'},{_id:'club-api',displayName:'Club API',description:'Club business API'}],tenants:[{_id:'fcrww',displayName:'FCRWW'}],assignments:[{applicationId:'club-api',tenantId:'fcrww',enabled:true}],grants:[],instances:[]};
- else if(path==='access')value={canWrite:false,canRead:false,canExportKeys:false,canRotate:false};
- else if(path.startsWith('links/'))value={links:[],deployment:{revision:1}};
- else if(path==='resources')value=[{_id:'a',name:'Database access',kind:'secret',currentVersionId:'v1',currentVersionNumber:1,revision:1},{_id:'b',name:'Wrapping key',kind:'encryption-key',currentVersionId:'v1',currentVersionNumber:1,revision:1}];
- else if(path==='consent')value={enabled:false,canManage:false,revision:0};
- return Response.json(value)}) as typeof fetch;
- const{container}=render(<StaticVaultConsole account={<span>Account menu</span>}/>);
- assert.ok(container.querySelector('.app-shell .sidebar'));
- assert.ok(screen.getByRole('navigation',{name:'Vault sections'}));
- for(const name of ['Runtime configuration','Applications','Keys','Secrets'])assert.ok(screen.getByRole('button',{name}));
- await waitFor(()=>assert.ok(screen.getByRole('button',{name:'Expand tenant fcrww'})));
- assert.equal(screen.queryByLabelText('Search key'),null);
- fireEvent.click(screen.getByRole('button',{name:'Applications'}));
- await waitFor(()=>assert.ok(screen.getByText('Club business API')));
- assert.ok(screen.getByRole('checkbox',{name:'Vault APP'}));
- assert.equal(screen.queryByLabelText('Search key'),null);
- fireEvent.click(screen.getByRole('button',{name:'Expand Club API'}));
- await waitFor(()=>assert.ok(screen.getByLabelText('Search key')));
- fireEvent.click(screen.getByRole('button',{name:'Collapse Club API'}));
- assert.equal(screen.queryByLabelText('Search key'),null);
- fireEvent.click(screen.getByRole('button',{name:'Keys'}));
- await waitFor(()=>assert.ok(screen.getAllByText('Wrapping key').length));
- assert.equal(screen.queryByText('Database access'),null);
- fireEvent.click(screen.getByRole('button',{name:'Secrets'}));
- await waitFor(()=>assert.ok(screen.getAllByText('Database access').length));
- assert.equal(screen.queryByText('Wrapping key'),null);
- fireEvent.click(screen.getByRole('button',{name:'Runtime configuration'}));
- await waitFor(()=>assert.ok(screen.getByRole('button',{name:'Expand tenant fcrww'})));
- assert.equal(screen.queryByLabelText('Search key'),null);
- fireEvent.click(screen.getByRole('button',{name:'Expand tenant fcrww'}));
- await waitFor(()=>assert.ok(screen.getByRole('button', {name:'Tenant', pressed:true})));
- assert.equal(screen.getByRole('button',{name:'Collapse tenant fcrww'}).getAttribute('aria-expanded'),'true');
- fireEvent.click(screen.getByRole('button',{name:'Collapse tenant fcrww'}));
- assert.equal(screen.queryByLabelText('Search key'),null);
- const scope = screen.getByRole('group', {name: 'Scope'});
- assert.ok(container.querySelector('.topbar')?.contains(scope));
- assert.equal(container.querySelector('main .vault-scope-panel'), null);
- for (const name of ['Applications', 'Keys', 'Secrets', 'Runtime configuration']) {
-  fireEvent.click(screen.getByRole('button', {name}));
-  assert.ok(screen.getByRole('button', {name: 'Tenant', pressed: true}));
-  assert.ok(screen.getByRole('button', {name: 'Club', pressed: true}));
-  assert.ok(screen.getByRole('button', {name: 'API', pressed: true}));
-  assert.ok(container.querySelector('.topbar')?.textContent?.includes('fcrww'));
- }
- fireEvent.click(screen.getByRole('button', {name: 'Application'}));
- fireEvent.click(screen.getByRole('button', {name: 'Vault'}));
- fireEvent.click(screen.getByRole('button', {name: 'APP'}));
- for (const name of ['Keys', 'Secrets', 'Applications', 'Runtime configuration']) {
-  fireEvent.click(screen.getByRole('button', {name}));
-  assert.ok(screen.getByRole('button', {name: 'Application', pressed: true}));
-  assert.ok(screen.getByRole('button', {name: 'Vault', pressed: true}));
-  assert.ok(screen.getByRole('button', {name: 'APP', pressed: true}));
- }
- fireEvent.click(screen.getByRole('button', {name: 'Explorer'}));
- fireEvent.click(screen.getByRole('button', {name: 'API'}));
- await waitFor(() => assert.ok(container.querySelector('.topbar')?.textContent?.includes('explorer-api')));
- assert.ok(requests.length>0&&requests.every(path=>path.startsWith('/api/vault-v2/')));
+import { test, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import React from "react";
+import { JSDOM } from "jsdom";
+const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+  url: "http://localhost:4001",
+});
+Object.assign(globalThis, {
+  window: dom.window,
+  document: dom.window.document,
+  HTMLElement: dom.window.HTMLElement,
+  HTMLInputElement: dom.window.HTMLInputElement,
+  FormData: dom.window.FormData,
+  MutationObserver: dom.window.MutationObserver,
+  IS_REACT_ACT_ENVIRONMENT: true,
+});
+const { render, screen, fireEvent, cleanup, waitFor, within, act } =
+  await import("@testing-library/react");
+const { StaticVaultConsole } =
+  await import("../src/components/static-vault-console");
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+  cleanup();
+  globalThis.fetch = originalFetch;
+  window.history.replaceState(null, "", "/");
+  window.localStorage.clear();
+  document.documentElement.removeAttribute("data-theme");
+});
+const rows = [
+  {
+    _id: "a",
+    name: "Database access",
+    kind: "secret",
+    currentVersionId: "v1",
+    currentVersionNumber: 1,
+    revision: 1,
+  },
+  {
+    _id: "b",
+    name: "Wrapping key",
+    kind: "encryption-key",
+    currentVersionId: "v1",
+    currentVersionNumber: 1,
+    revision: 1,
+  },
+];
+function setup(path = "/console/runtime", rejectWrite = false) {
+  window.history.replaceState(null, "", path);
+  const calls: { path: string; method: string; body?: any }[] = [];
+  let appName = "Club API",
+    appDescription = "Club business API",
+    appRevision = 0;
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    const url = new URL(String(input), "http://localhost:4001"),
+      path = url.pathname.replace("/api/vault-v2/", ""),
+      method = init?.method ?? "GET";
+    calls.push({
+      path,
+      method,
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    if (method === "PUT" && path === "applications" && !rejectWrite) {
+      const body = JSON.parse(String(init?.body));
+      appName = body.name;
+      appDescription = body.description;
+      appRevision++;
+      return Response.json({
+        _id: body.id,
+        name: appName,
+        description: appDescription,
+        revision: appRevision,
+      });
+    }
+    if (method !== "GET")
+      return rejectWrite
+        ? Response.json({}, { status: 409 })
+        : Response.json({});
+    let value: any = [];
+    if (path === "catalog")
+      value = {
+        applications: [
+          { _id: "vault-app", displayName: "Vault APP" },
+          {
+            _id: "club-api",
+            displayName: appName,
+            description: appDescription,
+            revision: appRevision,
+          },
+        ],
+        tenants: [{ _id: "fcrww", displayName: "FCRWW" }],
+        assignments: [
+          { applicationId: "club-api", tenantId: "fcrww", enabled: true },
+        ],
+        grants: [],
+        instances: [],
+      };
+    if (path === "access")
+      value = {
+        canWrite: true,
+        canRead: false,
+        canExportKeys: false,
+        canRotate: false,
+      };
+    if (path.startsWith("links/"))
+      value = { links: [], deployment: { revision: 1 } };
+    if (path === "resources") value = rows;
+    if (path === "consent")
+      value = { enabled: false, canManage: false, revision: 0 };
+    return Response.json(value);
+  }) as typeof fetch;
+  const rendered = render(
+    <StaticVaultConsole
+      initialPath={path}
+      account={<span>Account menu</span>}
+    />,
+  );
+  const nav = () =>
+    within(screen.getByRole("navigation", { name: "Vault sections" }));
+  return { calls, ...rendered, nav };
+}
+test("collections open dedicated record pages and scope survives section navigation", async () => {
+  const { nav, calls } = setup();
+  assert.ok(await screen.findByRole("link", { name: "Open tenant" }));
+  for (const name of [
+    "Architecture",
+    "Runtime configuration",
+    "Applications",
+    "Keys",
+    "Secrets",
+  ])
+    assert.ok(nav().getByRole("link", { name }));
+  assert.equal(screen.queryByRole("button", { name: /Expand tenant/ }), null);
+  fireEvent.click(screen.getByRole("link", { name: "Open tenant" }));
+  await screen.findByRole("heading", { name: "FCRWW", level: 1 });
+  assert.match(window.location.pathname, /\/runtime\/fcrww$/);
+  assert.equal(
+    (screen.getByLabelText("Resource owner") as HTMLSelectElement).value,
+    "tenant",
+  );
+  assert.equal(
+    (screen.getByLabelText("Consuming application") as HTMLSelectElement).value,
+    "club-api",
+  );
+  fireEvent.click(nav().getByRole("link", { name: "Keys" }));
+  await screen.findByRole("link", { name: "Edit Wrapping key" });
+  assert.equal(screen.queryByText("Database access"), null);
+  assert.equal(
+    (screen.getByLabelText("Owning tenant") as HTMLSelectElement).value,
+    "fcrww",
+  );
+  fireEvent.click(nav().getByRole("link", { name: "Secrets" }));
+  assert.ok(await screen.findByRole("link", { name: "Edit Database access" }));
+  assert.equal(screen.queryByText("Wrapping key"), null);
+  assert.ok(calls.every((call) => call.method === "GET"));
+});
+test("record and tab deep links restore, keyboard tabs retain draft, route cancellation keeps it", async () => {
+  setup(
+    "/console/applications/club-api?ownerType=application&ownerId=club-api&application=club-api#links",
+  );
+  await screen.findByRole("tab", { name: "Resource mappings", selected: true });
+  fireEvent.click(screen.getByLabelText("Link Database access"));
+  fireEvent.change(screen.getByLabelText("ENV Database access"), {
+    target: { value: "DATABASE_URL" },
+  });
+  const tab = screen.getByRole("tab", { name: /Resource mappings/ });
+  fireEvent.keyDown(tab, { key: "End" });
+  assert.equal(window.location.hash, "#instances");
+  assert.ok(
+    screen.getByRole("tab", { name: "Runtime instances", selected: true }),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: /Resource mappings/ }));
+  assert.equal(
+    (screen.getByLabelText("ENV Database access") as HTMLInputElement).value,
+    "DATABASE_URL",
+  );
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Vault sections" }),
+    ).getByRole("link", { name: "Secrets" }),
+  );
+  assert.ok(screen.getByRole("alertdialog", { name: "Unsaved changes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Stay" }));
+  assert.equal(
+    (screen.getByLabelText("ENV Database access") as HTMLInputElement).value,
+    "DATABASE_URL",
+  );
+  assert.match(document.title, /Resource mappings.*Club API/);
+});
+test("Back and Forward restore page and tab URLs without fetching secret values", async () => {
+  const { nav, calls } = setup("/console/applications");
+  fireEvent.click(
+    (await screen.findAllByRole("link", { name: "Edit application" }))[1]!,
+  );
+  await screen.findByRole("heading", { name: "Club API", level: 1 });
+  fireEvent.click(screen.getByRole("tab", { name: "Resource mappings" }));
+  await act(async () => {
+    window.history.back();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  await waitFor(() =>
+    assert.ok(screen.getByRole("tab", { name: "Resources", selected: true })),
+  );
+  await act(async () => {
+    window.history.back();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  await waitFor(() =>
+    assert.equal(window.location.pathname, "/console/applications"),
+  );
+  assert.equal(screen.queryByRole("tab"), null);
+  await act(async () => {
+    window.history.forward();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  assert.ok(await screen.findByRole("heading", { name: "Club API", level: 1 }));
+  assert.ok(calls.every((call) => !call.path.includes("/reveal/")));
+});
+test("failed resource creation retains fields and a dirty navigation guard", async () => {
+  setup("/console/secrets/new", true);
+  const field = await screen.findByLabelText("Resource purpose");
+  fireEvent.change(field, { target: { value: "Synthetic test resource" } });
+  fireEvent.change(screen.getByLabelText("Value"), {
+    target: { value: "synthetic-value" },
+  });
+  fireEvent.submit(field.closest("form")!);
+  await screen.findByRole("alert");
+  assert.equal(
+    (screen.getByLabelText("Value") as HTMLInputElement).value,
+    "synthetic-value",
+  );
+  assert.equal(window.location.pathname, "/console/secrets/new");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  assert.ok(screen.getByRole("alertdialog", { name: "Unsaved changes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Stay" }));
+  assert.equal(
+    (screen.getByLabelText("Resource purpose") as HTMLInputElement).value,
+    "Synthetic test resource",
+  );
+});
+test("appearance switches neutral themes and remembers only the appearance preference", async () => {
+  setup("/console/architecture");
+  const appearance = within(screen.getByRole("group", { name: "Appearance" }));
+  fireEvent.click(appearance.getByRole("button", { name: "Dark" }));
+  assert.equal(document.documentElement.dataset.theme, "dark");
+  assert.equal(window.localStorage.getItem("vault-appearance"), "dark");
+  fireEvent.click(appearance.getByRole("button", { name: "Light" }));
+  assert.equal(document.documentElement.dataset.theme, "light");
+  assert.equal(window.localStorage.length, 1);
+  fireEvent.click(appearance.getByRole("button", { name: "System" }));
+  assert.equal(document.documentElement.dataset.theme, "system");
+});
+test("architecture is a separate sidebar destination with settings links and honest root-service boundaries", async () => {
+  const { calls } = setup("/console/architecture");
+  assert.ok(screen.getByRole("heading", { name: "Architecture", level: 1 }));
+  const graph = screen.getByRole("group", {
+    name: "Kick Playr local architecture with settings links",
+  });
+  assert.ok(
+    within(graph)
+      .getByRole("link", { name: "Club API: open settings" })
+      .getAttribute("href")
+      ?.includes("/applications/club-api"),
+  );
+  assert.ok(
+    within(graph)
+      .getByRole("link", { name: "fcrww-kick-playr: open settings" })
+      .getAttribute("href")
+      ?.includes("/runtime/fcrww"),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "Bootstrap & boundaries" }));
+  assert.equal(window.location.hash, "#bootstrap");
+  assert.ok(
+    screen.getByRole("heading", { name: "Root service configuration" }),
+  );
+  assert.ok(screen.getByText(/maintained by the deployment operator/));
+  assert.equal(calls.length, 0);
+  fireEvent.click(screen.getByRole("tab", { name: "System map" }));
+  fireEvent.click(
+    screen.getByRole("link", { name: "Club API: open settings" }),
+  );
+  assert.equal(window.location.pathname, "/console/applications/club-api");
+  assert.equal(window.location.hash, "#links");
+  await screen.findByRole("heading", { name: "Club API", level: 1 });
+});
+
+test("saving application details retains a different pending resource-mapping draft", async () => {
+  const { calls } = setup("/console/applications/club-api#links");
+  await screen.findByRole("tab", { name: "Resource mappings", selected: true });
+  fireEvent.click(screen.getByLabelText("Link Database access"));
+  fireEvent.change(screen.getByLabelText("ENV Database access"), {
+    target: { value: "DATABASE_URL" },
+  });
+  fireEvent.click(screen.getByRole("tab", { name: "Details" }));
+  fireEvent.change(screen.getByLabelText("Application name"), {
+    target: { value: "Renamed Club API" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Save application details" }),
+  );
+  await screen.findByText("Changes saved.");
+  await waitFor(() =>
+    assert.equal(
+      (screen.getByLabelText("Application name") as HTMLInputElement).value,
+      "Renamed Club API",
+    ),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: /Resource mappings/ }));
+  assert.equal(
+    (screen.getByLabelText("ENV Database access") as HTMLInputElement).value,
+    "DATABASE_URL",
+  );
+  assert.equal(calls.filter((call) => call.method !== "GET").length, 1);
+  assert.deepEqual(calls.find((call) => call.method === "PUT")?.body, {
+    id: "club-api",
+    name: "Renamed Club API",
+    description: "Club business API",
+    revision: 0,
+  });
+  fireEvent.click(screen.getByRole("link", { name: "Back to applications" }));
+  assert.ok(screen.getByRole("alertdialog", { name: "Unsaved changes" }));
+});
+test("canceling multi-entry browser Back recovers the original URL and pending mapping", async () => {
+  setup("/console/applications");
+  fireEvent.click(
+    (await screen.findAllByRole("link", { name: "Edit application" }))[1]!,
+  );
+  await screen.findByRole("heading", { name: "Club API", level: 1 });
+  fireEvent.click(screen.getByRole("tab", { name: "Resource mappings" }));
+  fireEvent.click(screen.getByLabelText("Link Database access"));
+  fireEvent.change(screen.getByLabelText("ENV Database access"), {
+    target: { value: "DATABASE_URL" },
+  });
+  const accepted = window.location.href,
+    originalConfirm = window.confirm;
+  let prompts = 0;
+  window.confirm = () => {
+    prompts++;
+    return false;
+  };
+  try {
+    await act(async () => {
+      window.history.go(-2);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    await waitFor(() => assert.equal(window.location.href, accepted));
+    assert.equal(prompts, 1);
+    assert.equal(
+      (screen.getByLabelText("ENV Database access") as HTMLInputElement).value,
+      "DATABASE_URL",
+    );
+  } finally {
+    window.confirm = originalConfirm;
+  }
+});
+test("architecture server markup hydrates without recoverable errors", async () => {
+  const { ArchitectureOverview } =
+    await import("../src/components/architecture-overview");
+  const { renderToString } = await import("react-dom/server");
+  const { hydrateRoot } = await import("react-dom/client");
+  const container = document.createElement("div");
+  container.innerHTML = renderToString(<ArchitectureOverview />);
+  document.body.append(container);
+  const errors: unknown[] = [];
+  let root: ReturnType<typeof hydrateRoot>;
+  try {
+    await act(async () => {
+      root = hydrateRoot(container, <ArchitectureOverview />, {
+        onRecoverableError: (error) => errors.push(error),
+      });
+    });
+    assert.equal(errors.length, 0);
+  } finally {
+    await act(async () => root?.unmount());
+    container.remove();
+  }
+});
+
+test("startup redirects to Architecture and home navigation opens Architecture", async () => {
+  const { default: Home } = await import("../src/app/page");
+  assert.throws(
+    () => Home(),
+    (error: any) => error.digest?.includes("/console/architecture"),
+  );
+  setup("/console/applications");
+  await screen.findByRole("link", { name: "New application" });
+  const home = screen.getByRole("link", { name: "Kick Playr Key Vault home" });
+  assert.equal(home.getAttribute("href"), "/console/architecture");
+  fireEvent.click(home);
+  assert.ok(screen.getByRole("heading", { name: "Architecture", level: 1 }));
+  assert.equal(window.location.pathname, "/console/architecture");
 });

@@ -125,7 +125,10 @@ function ApplicationTenantAccess({
                 allow,
                 ...(oauth === undefined ? {} : { oauth }),
               }),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(VAULT_UI_REQUEST_TIMEOUT_MS)]),
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(VAULT_UI_REQUEST_TIMEOUT_MS),
+        ]),
         cache: "no-store",
       },
     );
@@ -235,7 +238,7 @@ function ApplicationTenantAccess({
           )}
           <button
             type="button"
-            className="secondary-button"
+            className={access.authorized ? "danger-button" : "secondary-button"}
             disabled={busy || !access.identityConfigured}
             onClick={() => openConfirmation(!access.authorized)}
             aria-label={
@@ -259,8 +262,8 @@ function ApplicationTenantAccess({
           <p>
             Binding adoption remains pending until a fresh consumer report
             confirms it. Provider connections and business routes may still be
-            pending. Legacy applications require the compatible live runtime
-            to be installed and explicitly enabled.
+            pending. Legacy applications require the compatible live runtime to
+            be installed and explicitly enabled.
           </p>
         </>
       )}
@@ -346,7 +349,7 @@ function ApplicationTenantAccess({
           </button>
           <button
             type="button"
-            className="primary-button"
+            className={confirm ? "primary-button" : "danger-button"}
             onClick={() => void change(confirm)}
           >
             {confirm

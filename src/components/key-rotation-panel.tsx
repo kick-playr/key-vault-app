@@ -1,79 +1,132 @@
 "use client";
 import React, { useState } from "react";
+import { ArchiveBoxXMarkIcon } from "@heroicons/react/24/outline";
 export function KeyRotationPanel({
   instances,
   onRetire,
+  onDirty,
 }: {
   instances: { _id: string; applicationId: string; retired: boolean }[];
   onRetire: (id: string, confirmation: string, reason: string) => Promise<void>;
+  onDirty?: (dirty: boolean) => void;
 }) {
-  const [selected, setSelected] = useState(""),
-    [confirmation, setConfirmation] = useState(""),
-    [reason, setReason] = useState("");
+  const [selected, setSelected] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   return (
-    <section>
-      <h3>Application instances</h3>
+    <section className="workspace-stack">
+      <h2>Application instances</h2>
       <p>
         Disconnected instances continue to block key activation. Retire one only
         after verifying that the process is permanently stopped.
       </p>
+      {!instances.some((instance) => !instance.retired) && (
+        <p className="muted">No active instances reported.</p>
+      )}
       {instances
-        .filter((i) => !i.retired)
+        .filter((instance) => !instance.retired)
         .map((instance) => (
-          <div
-            key={instance._id}
-            style={{
-              display: "flex",
-              gap: 12,
-              padding: 8,
-              alignItems: "center",
-            }}
-          >
-            <code>{instance._id}</code>
-            <span>{instance.applicationId}</span>
+          <div className="workspace-resource-row" key={instance._id}>
+            <div>
+              <code>{instance._id}</code>
+              <p className="muted">{instance.applicationId}</p>
+            </div>
             <button
+              type="button"
+              className="danger-button"
+              disabled={busy}
               onClick={() => {
                 setSelected(instance._id);
                 setConfirmation("");
                 setReason("");
+                setError("");
+                onDirty?.(false);
               }}
             >
+              <ArchiveBoxXMarkIcon aria-hidden="true" />
               Retire stopped instance
             </button>
           </div>
         ))}
       {selected && (
         <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            await onRetire(selected, confirmation, reason);
-            setSelected("");
+          className="workspace-stack"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setBusy(true);
+            setError("");
+            try {
+              await onRetire(selected, confirmation, reason);
+              setSelected("");
+              onDirty?.(false);
+            } catch {
+              setError(
+                "Could not retire this instance. Your confirmation is retained; check its state before retrying.",
+              );
+            } finally {
+              setBusy(false);
+            }
           }}
         >
           <p>
-            Type <code>PERMANENTLY STOPPED {selected}</code>
+            Type <code>PERMANENTLY STOPPED {selected}</code> to confirm that
+            this process will not return.
           </p>
-          <input
-            aria-label="Permanent stop confirmation"
-            value={confirmation}
-            onChange={(e) => setConfirmation(e.target.value)}
-          />
-          <input
-            aria-label="Retirement reason"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <button
-            disabled={
-              confirmation !== `PERMANENTLY STOPPED ${selected}` ||
-              !reason.trim()
-            }
-          >
-            Confirm permanent stop
-          </button>
-          <button type="button" onClick={() => setSelected("")}>
-            Cancel
-          </button>
+          <div className="workspace-form-grid">
+            <label>
+              Permanent stop confirmation
+              <input
+                disabled={busy}
+                value={confirmation}
+                onChange={(event) => {
+                  setConfirmation(event.target.value);
+                  onDirty?.(true);
+                }}
+              />
+            </label>
+            <label>
+              Retirement reason
+              <input
+                disabled={busy}
+                value={reason}
+                onChange={(event) => {
+                  setReason(event.target.value);
+                  onDirty?.(true);
+                }}
+              />
+            </label>
+          </div>
+          {error && (
+            <p role="alert" className="error-banner">
+              {error}
+            </p>
+          )}
+          <div className="workspace-actions">
+            <button
+              type="submit"
+              className="danger-button"
+              disabled={
+                busy ||
+                confirmation !== `PERMANENTLY STOPPED ${selected}` ||
+                !reason.trim()
+              }
+            >
+              <ArchiveBoxXMarkIcon aria-hidden="true" />
+              {busy ? "Retiring…" : "Confirm permanent stop"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setSelected("");
+                onDirty?.(false);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
         </form>
       )}
     </section>

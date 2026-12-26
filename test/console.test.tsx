@@ -14,12 +14,13 @@ Object.assign(globalThis, {
   MutationObserver: dom.window.MutationObserver,
   IS_REACT_ACT_ENVIRONMENT: true,
 });
-const { render, screen, fireEvent, waitFor, cleanup, act } =
+const { render, screen, fireEvent, waitFor, cleanup, within, act } =
   await import("@testing-library/react");
 const { VaultConsole } = await import("../src/components/vault-console");
 const originalFetch = globalThis.fetch;
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   globalThis.fetch = originalFetch;
   dom.window.localStorage.clear();
   dom.window.sessionStorage.clear();
@@ -265,6 +266,7 @@ test("connection fails closed for wrong namespace, unavailable API and malformed
     assert.equal(screen.queryByRole("button", { name: "Disconnect" }), null);
     assert.equal(screen.queryByLabelText("Resource name"), null);
     cleanup();
+    window.history.replaceState(null, "", "/");
   }
 });
 test("connection stays locked until server proof arrives and cancelled proof cannot reconnect", async () => {
@@ -311,13 +313,32 @@ test("connected namespace and disconnect live once in the top bar", async () => 
   globalThis.fetch = async () => Response.json({});
   render(<VaultConsole />);
   await connect();
-  assert.ok(screen.getByRole("heading", { name: "Runtime configuration", level: 1 }));
-  assert.equal(screen.getByRole("button", { name: "Runtime configuration" }).getAttribute("aria-current"), "page");
-  assert.ok(screen.getByRole("button", { name: "Assigned applications" }));
-  assert.equal(screen.queryByRole("button", { name: "Applications" }), null);
+  assert.ok(
+    screen.getByRole("heading", { name: "Runtime configuration", level: 1 }),
+  );
+  assert.equal(
+    within(screen.getByRole("navigation", { name: "Vault sections" }))
+      .getByRole("link", { name: "Runtime configuration" })
+      .getAttribute("aria-current"),
+    "page",
+  );
+  assert.ok(
+    within(
+      screen.getByRole("navigation", { name: "Vault sections" }),
+    ).getByRole("link", { name: "Applications" }),
+  );
+  assert.equal(
+    within(
+      screen.getByRole("navigation", { name: "Vault sections" }),
+    ).getAllByRole("link", { name: "Applications" }).length,
+    1,
+  );
   const header = screen.getByRole("banner");
   assert.ok(header.querySelector('[aria-label="Active vault context"]'));
-  assert.equal(header.querySelectorAll("button").length, 1);
+  assert.equal(
+    within(header).getAllByRole("button", { name: "Disconnect" }).length,
+    1,
+  );
   assert.match(header.textContent ?? "", /development.*club-a/);
   assert.equal(screen.getAllByRole("button", { name: "Disconnect" }).length, 1);
   assert.equal(

@@ -1,7 +1,12 @@
 "use client";
+import { ArchitectureOverview } from "./architecture-overview";
+import { useConsoleNavigation } from "./use-console-navigation";
+import { consoleHref } from "../lib/console-route";
+import { ThemeSwitcher } from "./theme-switcher";
 import { VAULT_UI_REQUEST_TIMEOUT_MS } from "../lib/vault-request";
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ShareIcon,
   KeyIcon,
   LockClosedIcon,
   ShieldCheckIcon,
@@ -41,7 +46,30 @@ const messages: Record<number, string> = {
   503: "The vault provider is unavailable or not configured.",
   504: "The vault request timed out. Check its state before retrying a write.",
 };
-export function VaultConsole({ account }: { account?: React.ReactNode }) {
+export function VaultConsole({
+  account,
+  initialPath = "/console/runtime",
+}: {
+  account?: React.ReactNode;
+  initialPath?: string;
+}) {
+  const navigation = useConsoleNavigation(initialPath);
+  const route = navigation.route;
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    setApplicationsOpen(
+      route.section === "runtime" || route.section === "applications",
+    );
+    setRuntimeOpen(route.section === "runtime");
+    setAzureKind(
+      route.section === "keys" || route.section === "secrets"
+        ? route.section
+        : null,
+    );
+    if (route.section === "keys" || route.section === "secrets")
+      setSection(route.section);
+    document.title = `${route.record ?? { runtime: "Runtime configuration", applications: "Applications", keys: "Keys", secrets: "Secrets", architecture: "Architecture" }[route.section]} · Key Vault`;
+  }, [route.section, route.record]);
   const [inventoryRevision, setInventoryRevision] = useState(0);
   const [connecting, setConnecting] = useState(false);
   const [connection, setConnection] = useState<Connection | null>(null);
@@ -85,6 +113,7 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
   }
   function disconnect() {
     dirtyInput.current = false;
+    navigation.markDirty(false);
     setPendingNavigation(undefined);
     clearOperation();
     setConnection(null);
@@ -114,6 +143,7 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
     setApplicationsOpen(false);
     setRuntimeOpen(false);
     dirtyInput.current = false;
+    navigation.markDirty(false);
     setAzureKind(azure && next !== "advanced" ? next : null);
     clearOperation();
     setSection(next);
@@ -156,7 +186,10 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
           "x-vault-tenant": tenant,
         },
         cache: "no-store",
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(VAULT_UI_REQUEST_TIMEOUT_MS)]),
+        signal: AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(VAULT_UI_REQUEST_TIMEOUT_MS),
+        ]),
       });
       if (current !== sequence.current) return;
       if (!response.ok) {
@@ -247,6 +280,7 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
       setMessage("Operation completed.");
       if (operationRequest.method !== "GET") setInventoryRevision((v) => v + 1);
       dirtyInput.current = false;
+      navigation.markDirty(false);
       if (section !== "advanced") {
         setSelectedName(fields.name ?? "");
       }
@@ -268,9 +302,57 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
         )
       : [];
   return (
-    <div className="app-shell" data-vault-section={applicationsOpen ? runtimeOpen ? "runtime" : "applications" : azureKind ?? section}>
-      <aside className="sidebar">
-        <a className="brand" href="/" aria-label="Kick Playr Key Vault home">
+    <div
+      className="app-shell"
+      onClick={(event) => {
+        const anchor = (event.target as HTMLElement).closest("a");
+        if (
+          !anchor ||
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          anchor.getAttribute("target") === "_blank"
+        )
+          return;
+        const url = new URL(
+          anchor.getAttribute("href") ?? "",
+          window.location.href,
+        );
+        if (
+          url.origin === window.location.origin &&
+          url.pathname.startsWith("/console/")
+        ) {
+          event.preventDefault();
+          if (navigation.navigate(url.pathname + url.search + url.hash)) {
+            dirtyInput.current = false;
+            clearOperation();
+            setMenuOpen(false);
+          }
+        }
+      }}
+      data-vault-section={
+        applicationsOpen
+          ? runtimeOpen
+            ? "runtime"
+            : "applications"
+          : (azureKind ?? section)
+      }
+    >
+      {navigation.pending && (
+        <DiscardDialog
+          onStay={navigation.stay}
+          onDiscard={navigation.discard}
+        />
+      )}
+      <aside className={"sidebar " + (menuOpen ? "is-open" : "")}>
+        <a
+          className="brand"
+          href="/console/architecture"
+          aria-label="Kick Playr Key Vault home"
+        >
           <span className="brand-mark">
             <KeyIcon />
           </span>
@@ -278,82 +360,47 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
             KICK PLAYR<small>Platform tools</small>
           </span>
         </a>
-        <nav aria-label="Vault sections">
-          <button data-vault-menu="runtime"
-            className={
-              "nav-item " + (applicationsOpen && runtimeOpen ? "active" : "")
-            }
-            aria-current={applicationsOpen && runtimeOpen ? "page" : undefined}
-            onClick={() =>
-              guarded(() => {
-                dirtyInput.current = false;
-                clearOperation();
-                setAzureKind(null);
-                setApplicationsOpen(true);
-                setRuntimeOpen(true);
-              })
-            }
-          >
-            <Square2StackIcon />
-            Runtime configuration
-          </button>
-          <button data-vault-menu="applications"
-            className={
-              "nav-item " + (applicationsOpen && !runtimeOpen ? "active" : "")
-            }
-            onClick={() =>
-              guarded(() => {
-                dirtyInput.current = false;
-                clearOperation();
-                setAzureKind(null);
-                setRuntimeOpen(false);
-                setApplicationsOpen(true);
-              })
-            }
-          >
-            <Square2StackIcon />
-            {connection && connection.tenant !== "_shared" ? "Assigned applications" : "Applications"}
-          </button>
+        <button
+          type="button"
+          className="mobile-menu secondary-button"
+          aria-expanded={menuOpen}
+          aria-controls="vault-navigation"
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          Menu
+        </button>
+        <nav id="vault-navigation" aria-label="Vault sections">
           {(
             [
-              { id: "keys-azure", label: "Keys", Icon: KeyIcon },
+              { id: "architecture", label: "Architecture", Icon: ShareIcon },
               {
-                id: "secrets-azure",
-                label: "Secrets",
-                Icon: LockClosedIcon,
+                id: "runtime",
+                label: "Runtime configuration",
+                Icon: Square2StackIcon,
               },
+              {
+                id: "applications",
+                label: "Applications",
+                Icon: Square2StackIcon,
+              },
+              { id: "keys", label: "Keys", Icon: KeyIcon },
+              { id: "secrets", label: "Secrets", Icon: LockClosedIcon },
             ] as const
           ).map(({ id, label, Icon }) => (
-            <button
+            <a
               key={id}
-              data-vault-menu={id.startsWith("keys") ? "keys" : "secrets"}
-              className={
-                "nav-item " +
-                (!applicationsOpen && `${azureKind}-azure` === id
-                  ? "active"
-                  : "")
-              }
-              aria-current={
-                !applicationsOpen && `${azureKind}-azure` === id
-                  ? "page"
-                  : undefined
-              }
-              onClick={() =>
-                guarded(() =>
-                  navigate(
-                    id === "keys-azure"
-                      ? "keys"
-                      : id === "secrets-azure"
-                        ? "secrets"
-                        : id,
-                    id.endsWith("-azure"),
-                  ),
-                )
-              }
+              data-vault-menu={id}
+              className={"nav-item " + (route.section === id ? "active" : "")}
+              aria-current={route.section === id ? "page" : undefined}
+              href={consoleHref(route, {
+                section: id,
+                record: undefined,
+                task: undefined,
+              })}
             >
-              <Icon />
+              <Icon aria-hidden="true" />
               {label}
-            </button>
+            </a>
           ))}
         </nav>
         <div className="sidebar-bottom">
@@ -363,7 +410,32 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
       </aside>
       <div className="main-shell">
         <header className="topbar">
-          <span className="breadcrumbs">Key Vault</span>
+          <nav className="breadcrumbs" aria-label="Breadcrumb">
+            <ol>
+              <li>
+                <a href="/console/architecture">Key Vault</a>
+              </li>
+              <li>
+                <a
+                  href={consoleHref(route, {
+                    record: undefined,
+                    task: undefined,
+                  })}
+                >
+                  {route.section === "runtime"
+                    ? "Runtime configuration"
+                    : route.section === "applications"
+                      ? "Applications"
+                      : route.section === "keys"
+                        ? "Keys"
+                        : route.section === "architecture"
+                          ? "Architecture"
+                          : "Secrets"}
+                </a>
+              </li>
+              {route.record && <li aria-current="page">{route.record}</li>}
+            </ol>
+          </nav>
           {connection && (
             <div
               className="topbar-context"
@@ -385,26 +457,31 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
               </button>
             </div>
           )}
-          {account && <div className="topbar-right">{account}</div>}
+          <div className="topbar-right">
+            <ThemeSwitcher />
+            {account}
+          </div>
         </header>
         <main id="main-content">
           <div className="page-heading">
             <h1>
-              {applicationsOpen
-                ? runtimeOpen
-                  ? "Runtime configuration"
-                  : connection && connection.tenant !== "_shared"
-                    ? "Assigned applications"
-                    : "Applications"
-                : azureKind
-                  ? azureKind === "keys"
-                    ? "Keys"
-                    : "Secrets"
-                  : section === "keys"
-                    ? "Keys"
-                    : section === "secrets"
-                      ? "Secrets"
-                      : "Advanced"}
+              {route.section === "architecture"
+                ? "Architecture"
+                : applicationsOpen
+                  ? runtimeOpen
+                    ? "Runtime configuration"
+                    : connection && connection.tenant !== "_shared"
+                      ? "Assigned applications"
+                      : "Applications"
+                  : azureKind
+                    ? azureKind === "keys"
+                      ? "Keys"
+                      : "Secrets"
+                    : section === "keys"
+                      ? "Keys"
+                      : section === "secrets"
+                        ? "Secrets"
+                        : "Advanced"}
             </h1>
           </div>
           {pendingNavigation && (
@@ -414,11 +491,14 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
                 const action = pendingNavigation;
                 setPendingNavigation(undefined);
                 dirtyInput.current = false;
+                navigation.markDirty(false);
                 action();
               }}
             />
           )}
-          {!connection ? (
+          {route.section === "architecture" ? (
+            <ArchitectureOverview />
+          ) : !connection ? (
             <section
               className="panel connect-panel"
               aria-labelledby="connect-title"
@@ -517,10 +597,13 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
             <>
               {runtimeOpen ? (
                 <RuntimeConfigurationPanel
+                  route={route}
+                  onNavigate={navigation.navigate}
                   key={`${connection.environment}/${connection.tenant}/applications`}
                   connection={connection}
                   onDirty={(value) => {
                     dirtyInput.current = value;
+                    navigation.markDirty(value);
                   }}
                   onUnauthorized={() => {
                     disconnect();
@@ -531,9 +614,12 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
                 />
               ) : (
                 <ApplicationsPanel
+                  route={route}
+                  onNavigate={navigation.navigate}
                   connection={connection}
                   onDirty={(value) => {
                     dirtyInput.current = value;
+                    navigation.markDirty(value);
                   }}
                   onUnauthorized={() => {
                     disconnect();
@@ -546,11 +632,14 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
             </>
           ) : azureKind ? (
             <AzureVaultPanel
+              route={route}
+              onNavigate={navigation.navigate}
               key={`${connection.environment}/${connection.tenant}/${azureKind}/${formEpoch}`}
               kind={azureKind}
               connection={connection}
               onDirty={(value) => {
                 dirtyInput.current = value;
+                navigation.markDirty(value);
               }}
               onMutation={() => setInventoryRevision((v) => v + 1)}
               onUnauthorized={() => {
@@ -595,6 +684,7 @@ export function VaultConsole({ account }: { account?: React.ReactNode }) {
                     ].includes(operationId)
                   )
                     dirtyInput.current = true;
+                  navigation.markDirty(true);
                 }}
               >
                 <section className="panel operation-panel">
